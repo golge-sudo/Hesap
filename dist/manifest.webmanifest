@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "PocketCAM — CNC Torna & Canlı Takım CAM",
+  "short_name": "PocketCAM",
+  "description": "Torna CAM, G-kod üretici ve G112 hızlı hesaplayıcılar. Çevrimdışı çalışır.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0E3B43",
+  "theme_color": "#0E3B43",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
