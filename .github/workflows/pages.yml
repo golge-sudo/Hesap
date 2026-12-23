@@ -1,0 +1,53 @@
+# PocketCAM: depoya kaynak kodu yükleyince testleri çalıştırır, derler ve GitHub Pages'e yayınlar.
+# Testlerden biri başarısız olursa YAYINLANMAZ (site önceki çalışan sürümde kalır).
+# Gereken ayar (bir kez): Settings > Pages > Build and deployment > Source: "GitHub Actions"
+name: PocketCAM yayın (GitHub Pages)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:        # Actions sekmesinden elle de başlatılabilir
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v6
+
+      - name: Birim testleri ve G-kod karşılaştırması
+        run: node tests/run_node.js
+
+      - name: Derle (dist/)
+        run: python3 build.py
+
+      - name: Yayın paketi denetimi
+        run: python3 tests/package_check.py
+
+      - name: Pages ayarları
+        uses: actions/configure-pages@v5
+
+      - name: dist/ klasörünü yükle
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Yayınla
+        id: deployment
+        uses: actions/deploy-pages@v4
