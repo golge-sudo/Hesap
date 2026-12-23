@@ -1,12 +1,11 @@
-# PocketCAM: depoya kaynak kodu yükleyince testleri çalıştırır, derler ve GitHub Pages'e yayınlar.
-# Testlerden biri başarısız olursa YAYINLANMAZ (site önceki çalışan sürümde kalır).
-# Gereken ayar (bir kez): Settings > Pages > Build and deployment > Source: "GitHub Actions"
+# PocketCAM: kaynak kodu değişince tam test, derleme ve GitHub Pages yayını.
+# Herhangi bir test başarısız olursa deploy işi çalışmaz; önceki yayın korunur.
 name: PocketCAM yayın (GitHub Pages)
 
 on:
   push:
     branches: [main, master]
-  workflow_dispatch:        # Actions sekmesinden elle de başlatılabilir
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,19 +23,44 @@ jobs:
       - name: Depoyu al
         uses: actions/checkout@v6
 
-      - name: Birim testleri ve G-kod karşılaştırması
+      - name: Python ve Node ortamı
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Tarayıcı test ortamını kur
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Birim testleri ve G-kod altın kopya karşılaştırması
         run: node tests/run_node.js
 
-      - name: Derle (dist/)
-        run: python3 build.py
+      - name: Rastgele girdilerle referans karşılaştırması
+        run: python tests/fuzz_compare.py
 
-      - name: Yayın paketi denetimi
-        run: python3 tests/package_check.py
+      - name: Derle ve yayın ZIP'ini oluştur
+        run: python build.py --zip
+
+      - name: Yayın paketi statik denetimi
+        run: python tests/package_check.py
+
+      - name: PWA ve çevrimdışı testleri (kök yol)
+        run: python tests/pwa_test.py
+
+      - name: PWA ve çevrimdışı testleri (GitHub Pages alt yolu)
+        env:
+          POCKETCAM_SUBPATH: Hesap
+        run: python tests/pwa_test.py
+
+      - name: Hatalı/eksik yayın senaryoları
+        run: python tests/pwa_deploy_test.py
 
       - name: Pages ayarları
         uses: actions/configure-pages@v5
 
-      - name: dist/ klasörünü yükle
+      - name: Derlenmiş dist/ klasörünü Pages'e yükle
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -48,6 +72,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Yayınla
+      - name: GitHub Pages'e yayınla
         id: deployment
         uses: actions/deploy-pages@v4
