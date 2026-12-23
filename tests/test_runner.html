@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head><meta charset="utf-8"><title>PocketCAM Test Runner</title></head>
+<body>
+  <pre id="test-json"></pre>
+  <canvas id="test-c2d" width="480" height="300"></canvas>
+  <canvas id="test-c3d" width="480" height="300"></canvas>
+  <script src="../src/core/math.js"></script>
+  <script src="../src/core/materials.js"></script>
+  <script src="../src/core/threads.js"></script>
+  <script src="../src/core/state.js"></script>
+  <script src="../src/cam/contour.js"></script>
+  <script src="../src/cam/stock_sim.js"></script>
+  <script src="../src/cam/turning.js"></script>
+  <script src="../src/cam/live_tools.js"></script>
+  <script src="../src/cam/post.js"></script>
+  <script src="../src/sim/toolpath.js"></script>
+  <script src="../src/sim/view2d.js"></script>
+  <script src="../src/sim/view3d.js"></script>
+  <script src="cam_tests.js"></script>
+  <script>
+    const report = window.PocketCAM.Tests.runAllTests();
+    document.getElementById('test-json').textContent = JSON.stringify(report, null, 2);
+  </script>
+</body>
+</html>
