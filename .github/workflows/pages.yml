@@ -34,14 +34,14 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
 
+      - name: Derle ve yayın ZIP'ini oluştur
+        run: python build.py --zip
+
       - name: Birim testleri ve G-kod altın kopya karşılaştırması
         run: node tests/run_node.js
 
       - name: Rastgele girdilerle referans karşılaştırması
         run: python tests/fuzz_compare.py
-
-      - name: Derle ve yayın ZIP'ini oluştur
-        run: python build.py --zip
 
       - name: Yayın paketi statik denetimi
         run: python tests/package_check.py
