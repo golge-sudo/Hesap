@@ -57,6 +57,9 @@ jobs:
       - name: Hatalı/eksik yayın senaryoları
         run: python tests/pwa_deploy_test.py
 
+      - name: Takım burnu telafisi arayüz testi
+        run: python tests/tnrc_ui_test.py
+
       - name: Pages ayarları
         uses: actions/configure-pages@v5
 
