@@ -1,0 +1,6 @@
+# Derleme çıktıları GitHub Actions tarafından üretilir, depoya konmaz
+dist/
+PocketCAM_yayin.zip
+__pycache__/
+*.pyc
+node_modules/
