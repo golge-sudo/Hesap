@@ -360,6 +360,9 @@ li.no b { color: var(--bad); }
   margin-top: 10px;
 }
 .sim-controls input[type="range"] { flex: 1; min-width: 120px; min-height: 30px; padding: 0; border: 0; background: transparent; }
+.sim-controls [aria-pressed="true"] { background: var(--accent, #0B6BCB); color: #fff; border-color: transparent; }
+.sim-line { flex: 1 1 100%; font: 12px/1.4 ui-monospace, monospace; min-height: 1.4em; overflow-wrap: anywhere; }
+#sim-canvas-3d { touch-action: none; }
 .sim-controls select { width: auto; min-height: 34px; font-size: 13px; }
 
 .nc-pre {

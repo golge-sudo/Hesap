@@ -68,6 +68,20 @@
         </div>
         <canvas id="sim-canvas-2d" class="sim-canvas"></canvas>
         <canvas id="sim-canvas-3d" class="sim-canvas" hidden></canvas>
+        <div class="sim-controls sim-tools">
+          <button type="button" class="btn-sm btn-sec" id="sim-fit">⤢ Sığdır</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-zin" aria-label="Yakınlaştır">＋</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-zout" aria-label="Uzaklaştır">－</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-section" aria-pressed="false" hidden>◔ Kesit</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-glass" aria-pressed="false" hidden>◇ Saydam</button>
+        </div>
+        <div class="sim-controls">
+          <button type="button" class="btn-sm btn-sec" id="sim-back" aria-label="Bir hareket geri">⏮ Geri</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-step" aria-label="Bir hareket ileri">İleri ⏭</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-sb" aria-pressed="false">SB</button>
+          <button type="button" class="btn-sm btn-sec" id="sim-m01" aria-pressed="false">M01</button>
+          <span id="sim-line" class="sim-line" aria-live="polite"></span>
+        </div>
         <div class="sim-controls">
           <button type="button" class="btn-sm" id="sim-play">▶ Oynat</button>
           <button type="button" class="btn-sm btn-sec" id="sim-reset">⟲ Başa</button>
@@ -75,6 +89,8 @@
           <input type="range" id="sim-scrub" min="0" max="1000" value="1000" aria-label="Simülasyon zaman çizelgesi">
           <span id="sim-pct" style="font-size:12px;min-width:38px;text-align:right">100%</span>
           <select id="sim-speed" aria-label="Simülasyon hızı">
+            <option value="0.1">0.1x</option>
+            <option value="0.25">0.25x</option>
             <option value="0.5">0.5x</option>
             <option value="1" selected>1x</option>
             <option value="2">2x</option>
@@ -395,7 +411,18 @@
 <label><span class="lt">Radyal güvenli mesafe</span><input id="dsCl" inputmode="decimal" value="2"></label>
 </div></section>
 <section><h2>Çevrim</h2><div class="g">
-<label class="w"><span class="lt">Çevrim</span><select id="dsC"><option value="g76">G76 iki satır (P Q R / X Z R P Q F)</option><option value="g76a">G76 tek satır (FS10/11 biçimi)</option><option value="g92">G92 çevrimi (paso paso X)</option><option value="g32">G32 (paso paso bloklar)</option></select></label>
+<label class="w"><span class="lt">Çevrim</span><select id="dsC"><option value="g76">G76 iki satır (P Q R / X Z R P Q F)</option><option value="g76a">G76 tek satır (FS10/11 biçimi)</option><option value="g92">G92 çevrimi (paso paso X)</option><option value="g32">G32 (paso paso bloklar)</option><option value="chip">G32 Talaş Kırma</option></select></label>
+<label><span class="lt">Elmas (uç) tipi</span><select id="dsIns"><option value="std">Standart derinlik</option><option value="full">Tam profil</option><option value="partial">Kısmi profil (V)</option></select></label>
+<label><span class="lt">Burun radyüsü (kısmi uç)</span><input id="dsNr" inputmode="decimal"></label>
+<label data-cy="chip"><span class="lt">Dalga sıklığı</span><select id="dsCb"><option value="fine">Sık (1 devir)</option><option value="normal" selected>Normal (2 devir)</option><option value="coarse">Seyrek (3 devir)</option></select></label>
+<label data-cy="chip"><span class="lt">Çıktı</span><select id="dsCo"><option value="code">Düz kod</option><option value="macro">Fanuc Macro B</option></select></label>
+<label data-cy="chip"><span class="lt">Son salınımlı pasoda sık dalga</span><select id="dsCd"><option value="yes">Evet</option><option value="no">Hayır</option></select></label>
+<label data-cy="chip"><span class="lt">Tepe sıyırma: çapta fazla (mm)</span><input id="dsCx" inputmode="decimal" value="0"></label>
+<label data-cy="chip"><span class="lt">İç diş: geri çekilme (delikten, çapta)</span><input id="dsRet" inputmode="decimal" value="1"></label>
+<label data-cy="chip"><span class="lt">İç diş: bara çapı</span><input id="dsBd" inputmode="decimal"></label>
+<label data-cy="chip"><span class="lt">İç diş: eksenden uca</span><input id="dsBf" inputmode="decimal"></label>
+<label data-cy="chip"><span class="lt">İç diş: bara sarkması</span><input id="dsBl" inputmode="decimal"></label>
+<label data-cy="chip" class="w"><span class="lt">ap tablosu: toplam radyal (boş: otomatik)</span><input id="dsCt"></label>
 <label><span class="lt">Diş yönü</span><select id="dsHd"><option value="R">Sağ (M03)</option><option value="L">Sol (M04)</option></select></label>
 <label><span class="lt">Devir S (G97)</span><input id="dsRpm" inputmode="decimal" value="600"></label>
 <label data-cy="g76"><span class="lt">Çıkış pahı r (0-99, 0.1×hatve)</span><input id="dsCh" inputmode="numeric" value="0"></label>
@@ -443,6 +470,9 @@
   <script src="src/core/state.js"></script>
   <script src="src/cam/contour.js"></script>
   <script src="src/cam/stock_sim.js"></script>
+  <script src="src/cam/relief.js"></script>
+  <script src="src/cam/compact.js"></script>
+  <script src="src/cam/chip_thread.js"></script>
   <script src="src/cam/turning.js"></script>
   <script src="src/cam/live_tools.js"></script>
   <script src="src/cam/thread_cycles.js"></script>
@@ -450,6 +480,7 @@
   <script src="src/sim/toolpath.js"></script>
   <script src="src/sim/view2d.js"></script>
   <script src="src/sim/view3d.js"></script>
+  <script src="src/sim/view3d_gl.js"></script>
   <script src="src/ui/legacy_tools.js"></script>
   <script src="src/ui/app.enhanced.js"></script>
   <script src="src/ui/pwa.js"></script>

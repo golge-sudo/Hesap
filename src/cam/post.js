@@ -485,6 +485,17 @@
         checks = (res.checks || []).slice();
         summary = res.summary || res.error || '';
         if (!res.lines.length && res.error) checks.push([false, res.error]);
+      } else if (op.type === 'relief') {
+        res = PC.Relief.generate(op, project, tool);
+        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        formatSpindleSpeed(ctrl, M.parseNum(p.vc, 120), maxRpm).forEach(l => lines.push(l));
+        if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
+        res.lines.forEach(l => lines.push(l));
+        if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
+        fillTpl(ctrl.home, {}).forEach(l => lines.push(l));
+        opMoves = res.moves;
+        checks = res.checks;
+        summary = res.summary;
       } else if (op.type === 'partoff') {
         res = PC.Turning.generatePartOff(op, project, snap.before, tool);
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
@@ -528,20 +539,94 @@
       });
     }
 
+    const bodyEnd = lines.length;
+
     // Footer
     fillTpl(ctrl.footer, {}).forEach(l => lines.push(l));
     fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
     fillTpl(ctrl.tEnd, {}).forEach(l => lines.push(l));
     if (ctrl.id !== 'siemens') lines.push('%');
 
+    // Çubuktan çoklu parça: gövde alt programa taşınır, ana program M98 ile tekrarlar
+    const bar = wrapBar(lines, { meta, ctrl, project, opResults, simOps, bodyEnd });
+
+    // Kısa G-kod (Siemens hariç): satır sayısı değiştiği için operasyon aralıkları da taşınır
+    let out = lines;
+    if (meta.compact !== false && ctrl.id !== 'siemens') {
+      const c = PC.Compact.compact(lines);
+      out = c.lines;
+      [...opResults, ...simOps].forEach((o) => {
+        if (o.lineStart === undefined) return;
+        o.lineStart = c.map[Math.min(o.lineStart, c.map.length - 1)] ?? out.length - 1;
+        o.lineEnd = Math.max(o.lineStart, c.map[Math.min(o.lineEnd, c.map.length - 1)] ?? out.length - 1);
+      });
+    }
+
     return {
-      code: lines.join('\n'),
-      lines,
+      code: out.join('\n'),
+      lines: out,
       sim,
       opResults,
       simOps,
-      totalSec
+      bar,
+      totalSec: bar ? totalSec * bar.count : totalSec
     };
+  }
+
+  function wrapBar(lines, x) {
+    const { meta, ctrl, project, opResults, simOps, bodyEnd } = x;
+    const M = PC.Math;
+    const count = Math.min(999, Math.floor(M.parseNum(meta.barCount, 1)));
+    const ops = simOps.filter((o) => o.lineStart !== undefined);
+    if (!(count > 1) || ctrl.id === 'siemens' || !ops.length) return null;
+    const start = Math.min(...opResults.map((o) => o.lineStart));
+    const sub = Math.min(9999, Math.max(1, Math.floor(M.parseNum(meta.barSub, 8000))));
+    const lform = (meta.barFmt || (ctrl.id === 'mitsubishi' ? 'l' : 'p')) === 'l';
+    const pad = (v) => String(v).padStart(4, '0');
+    const call = lform ? `M98 P${sub} L${count}` : `M98 P${count}${pad(sub)}`;
+    const clean = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9 .]/g, '').trim();
+    const st = project.stock || {};
+    const faceZ = Math.max(0, M.parseNum(st.faceAllow, 0));
+    const stopZ = M.parseNum(meta.barStopZ, faceZ);
+    const tool = Math.max(1, Math.floor(M.parseNum(meta.barStopTool, 9)));
+    const open = clean(meta.barOpen) || 'M00', close = clean(meta.barClose);
+    const part = (project.operations || []).find((o) => o.type === 'partoff' && o.enabled !== false);
+    const each = part ? Math.abs(M.parseNum(part.params.partZ, 0)) + M.parseNum(part.params.bladeW, 3) + faceZ : 0;
+    const stop = [
+      '(CUBUK DAYAMA)',
+      ...fillTpl(ctrl.home, {}),
+      ...fillTpl(ctrl.tSpinStop, {}),
+      ...fillTpl(ctrl.tTool, { T: 'T' + String(tool).padStart(2, '0') + String(tool).padStart(2, '0') }),
+      `G00 X0. Z${M.fmtCNC(stopZ + 30)}`,
+      `G01 Z${M.fmtCNC(stopZ)} F2000 G98`,
+      open + ' (AYNA AC CUBUGU DAYA)',
+      'G04 X1.0',
+      ...(close ? [close + ' (AYNA KAPAT)', 'G04 X0.5'] : []),
+      `G00 Z${M.fmtCNC(stopZ + 30)}`,
+      'G99',
+      ...fillTpl(ctrl.home, {})
+    ];
+    // dayama beslemesi mm/dk: G98 hareketten önce ayrı satırda
+    const i = stop.findIndex((l) => / G98$/.test(l));
+    stop.splice(i, 1, 'G98', stop[i].replace(/ G98$/, ''));
+    const body = lines.slice(start, bodyEnd);
+    const tail = lines.slice(bodyEnd).filter((l) => l !== '%');
+    const info = `(CUBUKTAN ${count} PARCA${each ? ', PARCA BASI ' + Math.round(each * 10) / 10 + ' MM, TOPLAM ' + Math.round(each * count) + ' MM + AYNA PAYI' : ''})`;
+    // parça kesme yoksa veya sonda değilse çubuk ilerletilemez: programın başında uyarılır
+    const enabled = (project.operations || []).filter((o) => o.enabled !== false);
+    const warn = !part ? ['(UYARI: PARCA KESME OPERASYONU YOK)']
+      : (enabled[enabled.length - 1] !== part ? ['(UYARI: PARCA KESME SON OPERASYON DEGIL)'] : []);
+    const head = lines.slice(0, start).concat([...warn, info, call, ...tail, '', `O${pad(sub)} (PARCA)`], stop);
+    const shift = head.length - start;
+    [...opResults, ...simOps].forEach((o) => {
+      if (o.lineStart === undefined) return;
+      o.lineStart += shift;
+      o.lineEnd += shift;
+    });
+    const out = head.concat(body, ['M99', '%']);
+    lines.length = 0;
+    out.forEach((l) => lines.push(l));
+    return { count, call, sub, each, hasPartoff: !!part };
   }
 
   // Public API

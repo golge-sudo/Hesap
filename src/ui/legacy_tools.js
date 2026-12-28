@@ -702,7 +702,10 @@
         h: $('dsH').value, clr: $('dsCl').value, lin: $('dsI').value, ang: $('dsAng').value, rpm: $('dsRpm').value,
         taperN: $('dsT').value, taperDir: $('dsTd').value, fin: $('dsR').value, dq: $('dsQ').value,
         dmin: $('dsMin').value, mfin: $('dsFin').value, hand: $('dsHd').value, shift: $('dsSm').value,
-        chamfer: $('dsCh').value, method: $('dsMeth').value, zmax: $('dsZm').value
+        chamfer: $('dsCh').value, method: $('dsMeth').value, zmax: $('dsZm').value,
+        insert: $('dsIns').value, noseR: $('dsNr').value, chipBreak: $('dsCb').value, chipOutput: $('dsCo').value,
+        chipLast: $('dsCd').value, chipExtra: $('dsCx').value, apTable: $('dsCt').value,
+        idRet: $('dsRet').value, barD: $('dsBd').value, barF: $('dsBf').value, barL: $('dsBl').value
       });
       const hn = res.hints || {};
       $('dsD').placeholder = hn.D !== undefined ? 'tablo: ' + fd(hn.D) : '';

@@ -63,8 +63,20 @@
     const lead = P * N, L = num0(p.L), zA = numOr(p.zA, 0);
     if (!(L > 0)) return fail('Diş boyu L > 0 olmalı.');
     const hStd = PC.Threads.threadDepth(form, od ? 'od' : 'id', P);
+    // Uç tipine göre derinlik (dış diş); elle girilen derinlik önceliklidir
+    let hUse = hStd, insertCheck = null;
+    if (p.insert === 'full' || p.insert === 'partial') {
+      const a = p.ang === 'auto' || !p.ang ? (form === 'W' ? 55 : (form === 'T' ? 30 : (form === 'A' ? 29 : 60))) : parseInt(p.ang, 10);
+      const d = PC.ChipThread.insertDepth(p.insert, P, a, numOr(p.noseR, 0), !od);
+      if (d === null) insertCheck = [false, 'Uç seçimi yalnız 60°/55° dişte uygulanır; standart derinlik kullanıldı'];
+      else if (p.insert === 'partial' && !(numOr(p.noseR, 0) > 0 && d > 0)) insertCheck = [false, 'Kısmi profil uçta burun radyüsünü girin; standart derinlik kullanıldı'];
+      else {
+        hUse = Math.round(d * 1000) / 1000;
+        insertCheck = [true, p.insert === 'full' ? 'Tam profil uç derinliği ' + fd(hUse) + ' mm' : 'Kısmi profil uç derinliği ' + fd(hUse) + ' mm; ' + (od ? 'dış çapı' : 'deliği') + ' önceden ölçüsünde işleyin'];
+      }
+    }
     let h = num0(p.h);
-    if (!(h > 0)) h = hStd;
+    if (!(h > 0)) h = hUse;
     hints.hStd = hStd;
     const clr = Math.max(0, numOr(p.clr, 2)), linAuto = Math.max(3 * lead, 2);
     let lin = num0(p.lin);
@@ -78,6 +90,7 @@
     const tp = sh === 'kd', Nt = num0(p.taperN);
     if (tp && !(Nt > 0)) return fail('Konik oranı N > 0 olmalı.');
     const sgn = tp ? (p.taperDir === 'b' ? 1 : -1) : 0, slope = tp ? 1 / Nt : 0;
+    if (cy === 'chip') return chipTurn();
     const fin = Math.min(Math.max(numOr(p.fin, 0.05), 0), h * 0.9);
     const dqAuto = Math.max(0.05, Math.round(h * 0.25 * 100) / 100);
     let dq = num0(p.dq);
@@ -144,7 +157,59 @@
     if (zm > 0) checks.push([lead * rpm <= zm, 'Z hızı sınırı içinde (' + fd(lead * rpm) + ' / ' + fd(zm) + ')']);
     if (cy === 'g76') checks.push([numOr(p.chamfer, 0) >= 0 && numOr(p.chamfer, 0) <= 99, 'Çıkış pahı r 0-99 arasında']);
     if (od) checks.push([Xfin > 0, 'Diş dibi çapı > 0']); else checks.push([D1 > 0, 'Ön delik çapı > 0']);
+    if (insertCheck) checks.unshift(insertCheck);
     return { lines: L2, info, checks, hints };
+
+    function chipTurn() {
+      const CT = PC.ChipThread;
+      if (sh !== 'dd') return fail('Talaş kırma yalnız silindirik, tek ağızlı dişte çalışır.');
+      const mode = CT.REVS[p.chipBreak] ? p.chipBreak : 'normal';
+      const asMacro = p.chipOutput === 'macro';
+      const extra = p.insert === 'partial' ? 0 : Math.max(0, numOr(p.chipExtra, 0));
+      const dqUser = num0(p.dq), first = dqUser > 0 ? dqUser : 0.35;
+      let table = CT.parseTable(p.apTable);
+      const manual = !!table;
+      if (manual) {
+        if (table.length < 3 || table.some((v, i) => !(v > (i ? table[i - 1] : 0)))) return fail('ap tablosu artan, en az 3 pozitif değer olmalı.');
+      } else table = CT.autoTable(h + extra / 2, 4, first);
+      if (asMacro && table.length > 90) return fail('Makro için ap tablosu en fazla 90 satır olabilir.');
+      const r = (v) => Math.round(v * 1000) / 1000;
+      const dia = od ? D + extra : r(D - 2 * h - extra), final = table[table.length - 1], ze = zA - L, zStart = zA + lin;
+      const xOut = od ? dia + 2 * clr : r(dia - Math.max(0, numOr(p.idRet, 1)));
+      if (!(od ? dia - 2 * final > 0 : dia > 0 && xOut > 0)) return fail('Diş derinliği veya geri çekilme çapı uygun değil.');
+      const prog = CT.program({
+        od: dia, internal: !od, table, pitch: P, zTop: zA, zEnd: ze, zStart, mode, lastFine: p.chipLast !== 'no',
+        flank: Math.max(0, ang / 2 - 1), xOut, asMacro, fmt
+      });
+      const lines = [
+        '(DIS CEKME DIS ' + safeName(ti.name) + ' P' + fmt(P) + ' TALAS KIRMA ' + mode.toUpperCase() + (asMacro ? ' MAKRO' : '') + ')',
+        'G97 S' + Math.round(rpm) + ' ' + (p.hand === 'L' ? 'M04' : 'M03'),
+        ...(od ? [] : ['(IC DIS, ON DELIK CAPI ' + fmt(dia) + ')']),
+        ...prog.lines
+      ];
+      let inc = 0;
+      table.forEach((v, i) => { inc = Math.max(inc, v - (i ? table[i - 1] : 0)); });
+      const info = [
+        ti.name + ': Ø' + fd(D) + ', hatve ' + fd(P) + ', profil açısı ' + ang + '°',
+        'Nihai derinlik ' + fd(final) + (od ? ', diş dibi Ø ' + fd(dia - 2 * final) : ', ön delik Ø ' + fd(dia) + ', nihai çap X' + fd(dia + 2 * final) + ', geri çekilme X' + fd(xOut)),
+        (table.length - 1) + ' salınımlı + 2 düz paso, en büyük artış ' + fd(Math.round(inc * 1000) / 1000),
+        'Kesme hızı ' + fd(Math.PI * D * rpm / 1000) + ' m/dk (S' + Math.round(rpm) + '), Z hızı ' + fd(P * rpm) + ' mm/dk'
+      ];
+      const checks = [
+        [lin >= 2 * P - 1e-9, 'Giriş mesafesi ≥ 2 × hatve (' + fd(lin) + ' / ' + fd(2 * P) + ')'],
+        [inc <= first + 1e-6, 'Paso artışı ilk paso sınırında (' + fd(Math.round(inc * 1000) / 1000) + ' / ' + fd(first) + '); salınımda anlık talaş yaklaşık 2 katı'],
+        [Math.abs(final - (h + extra / 2)) <= 0.1, 'Nihai derinlik ' + fd(final) + ', profil ' + fd(Math.round((h + extra / 2) * 1000) / 1000)],
+        [true, 'Boşaltma kanalı gerekli; ilk denemeyi boşta yapın' + (asMacro ? '; Fanuc Custom Macro B gerekir' : '')]
+      ];
+      const zm = num0(p.zmax);
+      if (zm > 0) checks.push([P * rpm <= zm, 'Z hızı sınırı içinde (' + fd(P * rpm) + ' / ' + fd(zm) + ')']);
+      if (!od) {
+        checks.push([Math.abs(dia + 2 * final - D) <= 0.05, 'Nihai çap nominal çapa ulaşıyor (' + fd(dia + 2 * final) + ' / ' + fd(D) + ')']);
+        checks.push(...CT.barCheck(dia, xOut, numOr(p.barD, 0), numOr(p.barF, 0), numOr(p.barL, 0), L));
+      } else if (D < 12) checks.push([false, 'M12 altında salınımlı kesmede parça esneyebilir']);
+      if (insertCheck) checks.unshift(insertCheck);
+      return { lines, info, checks, hints };
+    }
   }
 
   /*

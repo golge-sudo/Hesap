@@ -6,9 +6,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const MODULES = [
   'src/core/math.js', 'src/core/materials.js', 'src/core/threads.js', 'src/core/state.js',
-  'src/cam/contour.js', 'src/cam/stock_sim.js', 'src/cam/turning.js', 'src/cam/live_tools.js', 'src/cam/thread_cycles.js',
-  'src/cam/post.js', 'src/sim/toolpath.js', 'src/sim/view2d.js', 'src/sim/view3d.js',
-  'tests/cam_tests.js'
+  'src/cam/contour.js', 'src/cam/stock_sim.js', 'src/cam/relief.js', 'src/cam/compact.js', 'src/cam/chip_thread.js', 'src/cam/turning.js', 'src/cam/live_tools.js', 'src/cam/thread_cycles.js',
+  'src/cam/post.js', 'src/sim/toolpath.js', 'src/sim/view2d.js', 'src/sim/view3d.js', 'src/sim/view3d_gl.js',
+  'tests/macro_sim.js', 'tests/cam_tests.js'
 ];
 const ctx = { console };
 ctx.globalThis = ctx;

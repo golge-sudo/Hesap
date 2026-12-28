@@ -424,6 +424,82 @@
     };
   }
 
+  // G32 Talaş Kırma: salınımlı pasolar (yalnız dış diş, G32 destekleyen kontrol)
+  function generateChipThread(op, project, g) {
+    const M = PC.Math;
+    const p = op.params;
+    const CT = PC.ChipThread;
+    const fail = (msg) => ({
+      lines: ['(G32 TALAS KIRMA HATA, OZETE BAKIN)'], moves: [], checks: [[false, msg]], summary: 'G32 Talaş Kırma: ' + msg,
+      error: msg
+    });
+    if (g.ctrl === 'siemens') return fail('Siemens (G33) desteklenmiyor, G32 kullanan kontrol seçin.');
+    const zTop = Math.min(0, g.zStart);
+    if (!(g.zEnd < zTop)) return fail('Bitiş Z, başlangıçtan küçük olmalı.');
+    let table = CT.parseTable(p.apTable);
+    const manual = !!table;
+    if (manual) {
+      if (table.length < 3 || table.some((v, i) => !(v > (i ? table[i - 1] : 0)))) {
+        return fail('ap tablosu artan, en az 3 pozitif değer olmalı.');
+      }
+    } else {
+      table = CT.autoTable(g.H, g.passes, g.firstCut);
+    }
+    // kısmi profil uç tepeyi kesmez: fazla malzeme uygulanmaz
+    const extra = g.insert === 'partial' ? 0 : Math.max(0, M.parseNum(p.chipExtra, 0));
+    // dış: hazır mil çapı. iç: ön delik çapı (nihai X = nominal çap)
+    const od = g.isID ? r(g.majorD - 2 * g.H - extra) : g.majorD + extra;
+    // Otomatik tablo fazla malzemeyi de kapsar: diş dibi değişmez
+    if (!manual && extra > 0) table = CT.autoTable(g.H + extra / 2, g.passes, g.firstCut);
+    const final = table[table.length - 1];
+    if (!(g.isID ? od > 0 : od - 2 * final > 0)) return fail('Diş derinliği çaptan büyük.');
+    if (p.chipOutput === 'macro') {
+      if (!['fanuc', 'mori', 'doosan'].includes(g.ctrl)) return fail('Makro çıktısı yalnız Fanuc tipi (Fanuc, Mori, Doosan) kontrolde; düz kod seçin.');
+      if (table.length > 90) return fail('Makro için ap tablosu en fazla 90 satır olabilir.');
+    }
+    const idRet = Math.max(0, M.parseNum(p.idRet, 1));
+    const xOut = g.isID ? r(od - idRet) : od + 2 * g.clear;
+    if (!(xOut > 0)) return fail('Geri çekilme çapı sıfırdan büyük olmalı.');
+    const asMacro = p.chipOutput === 'macro';
+    const prog = CT.program({
+      od, internal: g.isID, table, pitch: g.pitch, zTop, zEnd: g.zEnd, zStart: g.zStart, mode: p.chipBreak,
+      lastFine: p.chipLast !== 'no', flank: Math.max(0, g.angle / 2 - 1), xOut, asMacro, fmt: (v) => M.fmtCNC(v)
+    });
+    const code = ['(G32 TALAS KIRMA ' + String(p.chipBreak).toUpperCase() + (asMacro ? ' MAKRO)' : ')'), ...(g.isID ? [`(IC DIS, ON DELIK CAPI ${M.fmtCNC(od)})`] : []), ...prog.lines];
+    const moves = prog.moves;
+
+    let maxInc = 0;
+    table.forEach((v, i) => { maxInc = Math.max(maxInc, v - (i ? table[i - 1] : 0)); });
+    const checks = [
+      [g.zStart >= 2 * g.pitch - 1e-6, `Giriş Z ≥ 2 × hatve (${M.fmtHuman(g.zStart)} / ${M.fmtHuman(2 * g.pitch)})`],
+      [maxInc <= g.firstCut + 1e-6, `En büyük paso artışı ${M.fmtHuman(r(maxInc))} ≤ ilk paso ${M.fmtHuman(g.firstCut)} mm (salınımda anlık talaş yaklaşık 2 katına çıkar)`],
+      [Math.abs(final - (g.H + extra / 2)) <= 0.1, `Nihai derinlik ${M.fmtHuman(final)} mm, profil ${M.fmtHuman(r(g.H + extra / 2))} mm`],
+      [true, 'Diş sonunda boşaltma kanalı gerekli; ilk denemeyi parçadan uzakta boşta yapın']
+    ];
+    if (g.isID) {
+      checks.push([true, `Ön delik Ø${M.fmtHuman(od)}, geri çekilme X${M.fmtHuman(xOut)}`]);
+      checks.push([Math.abs(od + 2 * final - g.majorD) <= 0.05, `Nihai çap X${M.fmtHuman(r(od + 2 * final))}, nominal ${M.fmtHuman(g.majorD)}`]);
+      checks.push(...CT.barCheck(od, xOut, M.parseNum(p.barD, 0), M.parseNum(p.barF, 0), M.parseNum(p.barL, 0), Math.abs(g.zEnd)));
+    } else if (g.majorD < 12) {
+      checks.push([false, 'M12 altında salınımlı kesmede parça esneyebilir']);
+    }
+    if (p.chipOutput === 'macro') checks.push([true, 'Makro: Custom Macro B gerekir, #1–#36 ve #101 sonrası değişkenleri kullanır']);
+    return {
+      lines: code, moves, checks,
+      summary: `G32 talaş kırmalı ${g.isID ? 'iç' : 'dış'} diş Ø${M.fmtHuman(g.majorD)}x${M.fmtHuman(g.pitch)}, ${table.length - 1} salınımlı + 2 düz paso.`
+    };
+  }
+  const r = (v) => Math.round(v * 1000) / 1000;
+
+  // Diş yöntemi: 'g76', 'g92', 'g32' (düz), 'chip' (talaş kırmalı).
+  function threadMethod(p, project) {
+    if (['g76', 'g92', 'g32', 'chip'].includes(p.method)) return p.method;
+    if (p.method !== 'cycle' && p.chipBreak && p.chipBreak !== 'none') return 'chip';
+    // eski projeler: G76/G92 ayrımı o zamanki program ayarından gelir
+    const meta = (project && project.meta) || {};
+    return (meta.cycleMode || 'cycle') === 'cycle' && meta.controller !== 'siemens' ? 'g76' : 'g92';
+  }
+
   function generateThread(op, project, stockBefore) {
     const M = PC.Math;
     const p = op.params || {};
@@ -445,18 +521,47 @@
     const clear = Math.max(1, M.parseNum(p.clear, 3));
 
     const tm = PC.Threads.turningThreadMetrics(pitch, angle, side);
-    const H = tm.height;
+    let H = tm.height;
+
+    const ctrl = (project.meta && project.meta.controller) || 'mori';
+    const useG76 = threadMethod(p, project) === 'g76' && ctrl !== 'siemens';
+
+    // Uç tipi: 'std' eski davranış; 'full' / 'partial' derinliği uca göre belirler (dış diş)
+    const insert = p.insert === 'full' || p.insert === 'partial' ? p.insert : 'std';
+    const noseR = M.parseNum(p.noseR, 0);
+    const insertChecks = [];
+    if (insert !== 'std') {
+      const depth = PC.ChipThread.insertDepth(insert, pitch, angle, noseR, isID);
+      if (depth === null) {
+        insertChecks.push([false, 'Uç seçimi yalnız 60°/55° dişte uygulanır; standart derinlik kullanıldı']);
+      } else if (insert === 'partial' && !(noseR > 0 && depth > 0)) {
+        insertChecks.push([false, 'Kısmi profil uçta burun radyüsünü girin; standart derinlik kullanıldı']);
+      } else {
+        H = Math.round(depth * 1000) / 1000;
+        if (insert === 'full') {
+          insertChecks.push([true, `Tam profil uç (hatveye özel): derinlik ${M.fmtHuman(H)} mm; tepeyi de işlemek için ${isID ? 'deliği küçük bırakın' : 'çapta fazla malzeme bırakın'}`]);
+        } else {
+          const rMin = isID && angle !== 55 ? 0 : 0.125 * pitch, rMax = (angle === 55 ? 0.1373 : (isID ? 0.0722 : 0.1443)) * pitch;
+          insertChecks.push([true, `Kısmi profil uç R${M.fmtHuman(noseR)}: derinlik ${M.fmtHuman(H)} mm; ${isID ? 'deliği' : 'dış çapı'} önceden ölçüsünde işleyin`]);
+          insertChecks.push([noseR >= rMin - 0.001 && noseR <= rMax + 0.001, `Burun radyüsü ${M.fmtHuman(noseR)} mm, uygun aralık ${M.fmtHuman(Math.round(rMin * 1000) / 1000)}–${M.fmtHuman(Math.round(rMax * 1000) / 1000)} mm`]);
+        }
+      }
+    }
+
     const targetD = isID ? majorD : majorD - 2 * H;
     const startD = isID ? majorD - 2 * H - 2 * clear : majorD + 2 * clear;
     const startR = Math.max(0.5, startD / 2);
-
-    const ctrl = (project.meta && project.meta.controller) || 'mori';
-    const cycleMode = (project.meta && project.meta.cycleMode) || 'cycle';
-    const useG76 = cycleMode === 'cycle' && ctrl !== 'siemens';
+    const method = threadMethod(p, project);
+    if (method === 'chip') {
+      const cp = { ...p, chipBreak: p.chipBreak && p.chipBreak !== 'none' ? p.chipBreak : 'normal' };
+      const res = generateChipThread({ ...op, params: cp }, project, { isID, ctrl, H, pitch, angle, majorD, zStart, zEnd, passes, firstCut, clear, insert });
+      res.checks = insertChecks.concat(res.checks);
+      return res;
+    }
 
     const lines = [];
     const moves = [];
-    const checks = [];
+    const checks = insertChecks.slice();
 
     lines.push(`G00 X${M.fmtCNC(startD)} Z${M.fmtCNC(zStart)}`);
     moves.push({ type: 'rapid', z: zStart, r: startR });
@@ -470,6 +575,13 @@
       const qFirst = Math.round(firstCut * 1000);
       lines.push(`G76 P${pSpr}${pCh}${pAng} Q${qMin} R${M.fmtCNC(finishCut)}`);
       lines.push(`G76 X${M.fmtCNC(targetD)} Z${M.fmtCNC(zEnd)} P${hMicron} Q${qFirst} F${M.fmtCNC(pitch)}`);
+    } else if (method === 'g32') {
+      if (ctrl === 'siemens') {
+        lines.push('; G32 SIEMENS KONTROLDE YOK, YONTEMI DEGISTIRIN');
+        checks.push([false, 'Düz G32 Siemens kontrolde yok (G33), Çevrim yöntemini seçin']);
+      } else {
+        lines.push('(G32 DUZ DIS PASOLARI)');
+      }
     } else {
       lines.push(ctrl === 'siemens' ? `; DIS PASOLARI (${passes} + ${springPasses} yay)` : `(G92 DIS PASOLARI)`);
     }
@@ -484,7 +596,12 @@
         ? (majorD - 2 * H) + 2 * depth
         : majorD - 2 * depth;
       const rPass = dPass / 2;
-      if (!useG76) {
+      if (method === 'g32') {
+        if (ctrl !== 'siemens') {
+          lines.push(`G00 X${M.fmtCNC(dPass)}`, `G32 Z${M.fmtCNC(zEnd)} F${M.fmtCNC(pitch)}`,
+            `G00 X${M.fmtCNC(startD)}`, `G00 Z${M.fmtCNC(zStart)}`);
+        }
+      } else if (!useG76) {
         lines.push(`G92 X${M.fmtCNC(dPass)} Z${M.fmtCNC(zEnd)} F${M.fmtCNC(pitch)}`);
       }
       moves.push({ type: 'rapid', z: zStart, r: rPass });
@@ -576,6 +693,7 @@
   }
 
   PC.Turning = {
+    threadMethod,
     generateFacing,
     generateContourTurning,
     generateGroove,

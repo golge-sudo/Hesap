@@ -12,6 +12,7 @@
     tap: 'Kılavuz Çekme (G84/G88)',
     polygon: 'G112 Çokgen',
     flats: 'Anahtar Yüzü',
+    relief: 'Boşaltma Kanalı (DIN 76 / 509)',
     partoff: 'Parça Kesme + Arka Pah'
   };
 
@@ -25,10 +26,11 @@
     tap: 'Kılavuz çekme',
     polygon: 'G112 kutupsal',
     flats: 'Anahtar yüzü',
+    relief: 'DIN 76 / DIN 509',
     partoff: 'Kesme + arka pah'
   };
 
-  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'polygon', 'flats', 'partoff'];
+  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'polygon', 'flats', 'relief', 'partoff'];
 
   // Element / işlem türü ikonları: sade çizgi şemaları (marka görseli değil)
   function opIconSvg(type) {
@@ -43,6 +45,7 @@
       case 'tap': return open + '<path d="M8 10h30v16H8z"/><path d="M13 10v16M18 10v16M23 10v16M28 10v16M33 10v16"/><path d="M38 18h14M46 12v12M52 12v12"/></svg>';
       case 'polygon': return open + '<path d="M20 6h24l12 12-12 12H20L8 18z"/><circle cx="32" cy="18" r="2.4" fill="currentColor" stroke="none"/></svg>';
       case 'flats': return open + '<path d="M18 8h28M18 28h28"/><path d="M18 8a14 14 0 0 0 0 20M46 8a14 14 0 0 1 0 20"/></svg>';
+      case 'relief': return open + '<path d="M6 24h24l6 6h10V8h12"/><path d="M6 33h52" stroke-dasharray="3 3"/></svg>';
       case 'partoff': return open + '<path d="M6 8h24v20H6z"/><path d="M50 8h8v20h-8z"/><path d="M40 3v18" stroke-width="3.4"/><path d="M40 21l-3-5M40 21l3-5"/></svg>';
       default: return open + '</svg>';
     }
@@ -178,7 +181,9 @@
     let simSpeed = 1.0;
     let lastFrameTs = 0;
     let rafId = null;
-    let view3dState = { yaw: -0.65, pitch: 0.42, dragging: false, lx: 0, ly: 0 };
+    let view3dState = { yaw: -0.65, pitch: 0.42, zoom: 1, panX: 0, panY: 0, section: false, glass: false };
+    const view2dState = { zoom: 1, panX: 0, panY: 0 };
+    let optStop = false, singleBlock = false, stopAt = null, stopNote = '';
     let compiled = null;
     let timeline = null;
     let hitSegments = [];
@@ -188,7 +193,7 @@
     function recompile() {
       PC.State.saveToStorage(project);
       compiled = PC.Post.compileProgram(project);
-      timeline = PC.Toolpath.buildTimeline(compiled);
+      timeline = PC.Toolpath.assignLines(compiled, PC.Toolpath.buildTimeline(compiled));
       // Süreç ağacı açıksa listeyi (süre/özet/kontroller) odak kaybettirmeden tazele
       if (activeStep === 'tree') refreshTreeList();
       renderPreview();
@@ -260,7 +265,8 @@
         hitSegments = PC.View2D.render2D(c2, project, compiled, timeline, {
           progress: simProgress,
           showSim: true,
-          selectedSeg: activeStep === 'contour' ? selectedSeg : null
+          selectedSeg: activeStep === 'contour' ? selectedSeg : null,
+          view: view2dState
         });
       } else if (viewMode === '3d' && c3) {
         PC.View3D.render3D(c3, project, compiled, view3dState);
@@ -270,6 +276,20 @@
       const pct = $('sim-pct');
       if (pct) pct.textContent = Math.round(simProgress * 100) + '%';
       renderProgStrip();
+      renderSimLine();
+    }
+
+    function currentSample() {
+      if (!timeline || !timeline.segments.length) return null;
+      return PC.Toolpath.sampleTimelineAt(timeline, simProgress);
+    }
+
+    // o anki NC satırı ve takım konumu
+    function renderSimLine() {
+      const el = $('sim-line');
+      if (!el) return;
+      const s = currentSample();
+      el.textContent = !s ? '' : `${stopNote}${s.seg.line + 1} · ${compiled.lines[s.seg.line] || ''} → X${(2 * s.r).toFixed(3)} Z${s.z.toFixed(3)}`;
     }
 
     function renderGCodePane() {
@@ -280,7 +300,7 @@
       let activeRange = null;
       if (simProgress < 0.999 && timeline && timeline.segments.length) {
         const samp = PC.Toolpath.sampleTimelineAt(timeline, simProgress);
-        if (samp) activeRange = [samp.seg.lineStart, samp.seg.lineEnd];
+        if (samp) activeRange = [samp.seg.line, samp.seg.line];
       }
 
       const htmlLines = compiled.lines.map((l, idx) => {
@@ -288,6 +308,12 @@
         return `<span class="ncl${isHi ? ' hi' : ''}"><i class="ln">${idx + 1}</i>${esc(l)}</span>`;
       });
       pre.innerHTML = htmlLines.join('\n');
+      // etkin satır NC penceresinde görünür kalsın (sayfa kaydırılmaz)
+      const hi = pre.querySelector('.hi');
+      if (hi) {
+        const d = hi.getBoundingClientRect().top - pre.getBoundingClientRect().top;
+        if (d < 0 || d > pre.clientHeight - 24) pre.scrollTop += d - pre.clientHeight / 2;
+      }
 
       if (sum) {
         const ctrl = PC.Post.getController(project.meta.controller);
@@ -475,6 +501,36 @@
                 <option value="expanded"${meta.cycleMode === 'expanded' ? ' selected' : ''}>Açık Paso (G01/G92)</option>
               </select>
             </label>
+            <label>G-Kod Yazımı
+              <select id="meta-compact">
+                <option value="short"${meta.compact !== false ? ' selected' : ''}>Kısa (tekrarlar yazılmaz)</option>
+                <option value="full"${meta.compact === false ? ' selected' : ''}>Tam (her eksen yazılır)</option>
+              </select>
+            </label>
+            <label>Çubuktan Parça Adedi (1: tek parça)
+              <input id="meta-bar" type="number" min="1" max="999" step="1" value="${esc(meta.barCount || 1)}">
+            </label>
+            ${Number(meta.barCount) > 1 ? `<label>Alt Program No
+              <input id="meta-barsub" type="number" value="${esc(meta.barSub || 8000)}">
+            </label>
+            <label>M98 Yazımı
+              <select id="meta-barfmt">
+                <option value="p"${(meta.barFmt || (meta.controller === 'mitsubishi' ? 'l' : 'p')) === 'p' ? ' selected' : ''}>M98 P(adet)(no)</option>
+                <option value="l"${(meta.barFmt || (meta.controller === 'mitsubishi' ? 'l' : 'p')) === 'l' ? ' selected' : ''}>M98 P(no) L(adet)</option>
+              </select>
+            </label>
+            <label>Dayama Takım No
+              <input id="meta-bartool" type="number" min="1" value="${esc(meta.barStopTool || 9)}">
+            </label>
+            <label>Dayama Z (alın payı konumu)
+              <input id="meta-barz" type="number" step="0.5" value="${esc(meta.barStopZ ?? project.stock.faceAllow ?? 0)}">
+            </label>
+            <label>Ayna Açma Kodu (M00: elle)
+              <input id="meta-baropen" value="${esc(meta.barOpen || 'M00')}">
+            </label>
+            <label>Ayna Kapama Kodu (boş: yok)
+              <input id="meta-barclose" value="${esc(meta.barClose || '')}">
+            </label>` : ''}
             <label>Max Devir (G50 / LIMS)
               <input id="meta-rpm" type="number" step="100" value="${esc(meta.maxRpm)}">
             </label>
@@ -510,7 +566,20 @@
       $('meta-ctrl').onchange = (e) => { project.meta.controller = e.target.value; recompile(); };
       bind('meta-prog', (v) => { project.meta.programNumber = v; });
       bind('meta-name', (v) => { project.meta.partName = v; });
-      $('meta-cycle').onchange = (e) => { project.meta.cycleMode = e.target.value; recompile(); };
+      $('meta-cycle').onchange = (e) => {
+        // diş yöntemi program ayarından bağımsız: değişmeden önce her diş operasyonuna yazılır
+        (project.operations || []).forEach((o) => { if (o.type === 'thread') o.params.method = PC.Turning.threadMethod(o.params, project); });
+        project.meta.cycleMode = e.target.value; recompile();
+      };
+      $('meta-compact').onchange = (e) => { project.meta.compact = e.target.value === 'short'; recompile(); };
+      $('meta-bar').onchange = (e) => {
+        project.meta.barCount = Math.max(1, Math.floor(PC.Math.parseNum(e.target.value, 1)));
+        recompile();
+        setActiveStep(activeStep);
+      };
+      [['meta-barsub', 'barSub'], ['meta-barfmt', 'barFmt'], ['meta-bartool', 'barStopTool'], ['meta-barz', 'barStopZ'], ['meta-baropen', 'barOpen'], ['meta-barclose', 'barClose']].forEach(([id, key]) => {
+        if ($(id)) $(id).onchange = (e) => { project.meta[key] = e.target.value; recompile(); };
+      });
       bind('meta-rpm', (v) => { project.meta.maxRpm = PC.Math.parseNum(v, 3500); });
       $('meta-cool').onchange = (e) => { project.meta.coolant = e.target.value; recompile(); };
 
@@ -959,13 +1028,31 @@
       } else if (op.type === 'thread') {
         const stdList = Object.keys(PC.Threads.THR).map((k) => [k, k]);
         const specList = (PC.Threads.THR[p.std || 'M'] || PC.Threads.THR.M).map((r) => [r[0], r[0]]);
+        p.method = PC.Turning.threadMethod(p, project);
+        if (p.method === 'chip' && (!p.chipBreak || p.chipBreak === 'none')) p.chipBreak = 'normal';
         fields += sel('side', 'Yön', [['od', 'Dış Diş'], ['id', 'İç Diş']]) +
           sel('std', 'Standart', stdList) + sel('specName', 'Ölçü', specList) +
           num('majorD', 'Anma Çapı Ø (mm)', '0.5') + num('customPitch', 'Özel Hatve P (boş: tablo)', '0.25') +
           num('zStart', 'Başlangıç Z', '0.5') + num('zEnd', 'Bitiş Z', '0.5') +
           num('passes', 'Kaba Paso Sayısı', '1') + num('springPasses', 'Yay (Boş) Paso', '1') +
           num('firstCut', 'İlk Paso (mm)', '0.05') + num('minCut', 'Min Paso (mm)', '0.01') +
-          num('rpm', 'Devir (S sabit)', '50');
+          num('rpm', 'Devir (S sabit)', '50') +
+          sel('insert', 'Elmas (Uç) Tipi', [['std', 'Standart derinlik'], ['full', 'Tam profil'], ['partial', 'Kısmi profil (V)']]) +
+          (p.insert === 'partial' ? num('noseR', 'Burun Radyüsü (mm)', '0.01') : '') +
+          sel('method', 'Diş Yöntemi', [['g76', 'G76 Çevrimi'], ['g92', 'G92 Çevrimi'], ['g32', 'Düz G32'], ['chip', 'G32 Talaş Kırma']]);
+        if (p.method === 'chip') {
+          fields += sel('chipBreak', 'Dalga Sıklığı', [['fine', 'Sık (1 devir)'], ['normal', 'Normal (2 devir)'], ['coarse', 'Seyrek (3 devir)']]) +
+            sel('chipOutput', 'Çıktı', [['code', 'Düz kod'], ['macro', 'Fanuc Macro B']]) +
+            sel('chipLast', 'Son Salınımlı Pasoda Sık Dalga', [['yes', 'Evet'], ['no', 'Hayır']]) +
+            (p.insert === 'partial' ? '' : num('chipExtra', 'Tepe Sıyırma: Çapta Fazla Malzeme (mm)', '0.05')) +
+            txt('apTable', 'ap Tablosu: toplam radyal derinlikler (boş: otomatik)');
+          if (p.side === 'id') {
+            if (p.idRet === undefined) p.idRet = 1;
+            fields += num('idRet', 'İç Diş Geri Çekilme (delikten, çapta mm)', '0.1') +
+              num('barD', 'Bara Çapı (mm)', '1') + num('barF', 'Bara Ekseninden Uca (mm)', '0.5') +
+              num('barL', 'Bara Sarkma Boyu (mm)', '1');
+          }
+        }
       } else if (op.type === 'drill') {
         fields += sel('dir', 'Delik Yönü', [['face', 'Alın (Z)'], ['rad', 'Radyal (X)']]) +
           num('n', 'Delik Sayısı', '1') + num('a0', 'Başlangıç Açısı C', '15') +
@@ -999,6 +1086,21 @@
           num('fz0', 'Z Yüzey', '0.5') + num('fz1', 'Z Duvar', '0.5') +
           sel('fpt', 'Paso', [['m', 'Çok Paso'], ['s', 'Tek Paso'], ['r', 'Kaba + Finiş']]) +
           num('fpd', 'Kademe (mm)', '0.5') + num('rpm', 'Canlı Takım Devir', '100');
+      } else if (op.type === 'relief') {
+        fields += sel('rstd', 'Standart', [['din76', 'DIN 76 (diş sonu)'], ['din509', 'DIN 509 (omuz)']]) +
+          sel('side', 'Konum', [['od', 'Dış'], ['id', 'İç']]);
+        if (p.rstd === 'din509') {
+          fields += sel('rform', 'Form', [['E', 'E (yalnız silindir)'], ['F', 'F (silindir + alın)']]) +
+            sel('rload', 'Zorlanma', [['normal', 'Normal'], ['fatigue', 'Yüksek (yorulma)']]) +
+            num('dia', 'Silindir Çapı Ø', '0.5');
+        } else {
+          fields += sel('rform', p.side === 'id' ? 'Form (C uzun / D kısa)' : 'Form (A uzun / B kısa)', [['long', 'Normal (uzun)'], ['short', 'Kısa']]) +
+            num('dia', 'Diş Anma Çapı Ø', '0.5') + num('pitch', 'Hatve', '0.25');
+        }
+        fields += num('zShoulder', 'Omuz Alnı Z', '0.5') + num('ap', 'Paso Derinliği (yarıçap)', '0.1') +
+          num('f', 'İlerleme F', '0.01') + num('vc', 'Vc (m/dk)', '10') +
+          sel('useTNRC', 'Takım Burnu Telafisi', [['yes', 'G41/G42 kullan'], ['no', 'Kullanma']]) +
+          (p.side === 'id' ? num('idRet', 'Geri Çekilme (yarıçap)', '0.5') : num('clear', 'Güvenli Mesafe', '0.5'));
       } else if (op.type === 'partoff') {
         fields += num('partZ', 'Kesme Z Konumu', '0.5') + num('od', 'Dış Çap Ø', '0.5') +
           num('chamferLen', 'Arka Pah Boyu (0: yok)', '0.2') + num('chamferAng', 'Arka Pah Açısı (°)', '5') +
@@ -1183,7 +1285,7 @@
             selectedOp.params[key] = inp.value;
           }
           recompile();
-          if (inp.tagName === 'SELECT' && (key === 'std' || key === 'dir' || key === 'fd' || key === 'side')) {
+          if (inp.tagName === 'SELECT' && (key === 'std' || key === 'dir' || key === 'fd' || key === 'side' || key === 'chipBreak' || key === 'insert' || key === 'method' || key === 'rstd')) {
             if (key === 'std') {
               const firstSpec = PC.Threads.DEF_THREAD[inp.value] || PC.Threads.THR[inp.value][0][0];
               if (selectedOp.type === 'thread') selectedOp.params.specName = firstSpec;
@@ -1249,7 +1351,16 @@
       if (!lastFrameTs) lastFrameTs = ts;
       const dt = (ts - lastFrameTs) / 1000;
       lastFrameTs = ts;
-      simProgress += dt * 0.14 * simSpeed;
+      let next = simProgress + dt * 0.14 * simSpeed;
+      const stop = optStop && timeline ? PC.Toolpath.optionalStop(compiled, timeline, simProgress, next) : null;
+      if (stop !== null) {
+        next = stop; simPlaying = false; stopNote = 'M01 DURDU · ';
+        updatePlayButton();
+      } else if (stopAt !== null && next >= stopAt) {
+        next = stopAt; simPlaying = false;
+        updatePlayButton();
+      }
+      simProgress = next;
       if (simProgress >= 1) {
         simProgress = 1;
         simPlaying = false;
@@ -1540,12 +1651,14 @@
     // Simulation controls
     $('view-2d-btn').onclick = () => {
       viewMode = '2d';
+      $('sim-section').hidden = $('sim-glass').hidden = true;
       $('view-2d-btn').classList.add('on');
       $('view-3d-btn').classList.remove('on');
       renderPreview();
     };
     $('view-3d-btn').onclick = () => {
       viewMode = '3d';
+      $('sim-section').hidden = $('sim-glass').hidden = false;
       $('view-3d-btn').classList.add('on');
       $('view-2d-btn').classList.remove('on');
       renderPreview();
@@ -1557,6 +1670,8 @@
       } else {
         if (simProgress >= 0.999) simProgress = 0;
         simPlaying = true;
+        stopNote = '';
+        stopAt = singleBlock && timeline ? PC.Toolpath.stepTarget(timeline, simProgress, 1) : null;
         lastFrameTs = 0;
         rafId = requestAnimationFrame(tickSim);
       }
@@ -1564,6 +1679,7 @@
       vibrate(30);
     };
     $('sim-reset').onclick = () => {
+      stopNote = ''; stopAt = null;
       simPlaying = false;
       simProgress = 0;
       updatePlayButton();
@@ -1571,6 +1687,7 @@
       renderGCodePane();
     };
     $('sim-end').onclick = () => {
+      stopNote = ''; stopAt = null;
       simPlaying = false;
       simProgress = 1;
       updatePlayButton();
@@ -1578,6 +1695,7 @@
       renderGCodePane();
     };
     $('sim-scrub').oninput = (e) => {
+      stopNote = ''; stopAt = null;
       simPlaying = false;
       updatePlayButton();
       simProgress = +e.target.value / 1000;
@@ -1590,7 +1708,7 @@
 
     // 2D Canvas segment click selection
     $('sim-canvas-2d').addEventListener('click', (e) => {
-      if (viewMode !== '2d') return;
+      if (viewMode !== '2d' || dragged) return;
       const rect = e.target.getBoundingClientRect();
       const hit = PC.View2D.hitTestSegment(hitSegments, e.clientX - rect.left, e.clientY - rect.top, 14);
       if (hit) {
@@ -1602,24 +1720,105 @@
       }
     });
 
-    // 3D Orbit drag
+    // Yakınlaştırma / kaydırma / döndürme (fare, dokunma, iki parmak)
     const c3 = $('sim-canvas-3d');
-    const startDrag = (x, y) => { view3dState.dragging = true; view3dState.lx = x; view3dState.ly = y; };
-    const moveDrag = (x, y) => {
-      if (!view3dState.dragging) return;
-      view3dState.yaw += (x - view3dState.lx) * 0.012;
-      view3dState.pitch = PC.Math.clamp(view3dState.pitch + (y - view3dState.ly) * 0.012, -1.4, 1.4);
-      view3dState.lx = x;
-      view3dState.ly = y;
+    const c2 = $('sim-canvas-2d');
+    const pointers = new Map();
+    let dragged = false;
+    const activeView = () => (viewMode === '3d' ? view3dState : view2dState);
+    const touchMode = () => { c2.style.touchAction = view2dState.zoom > 1.001 ? 'none' : 'pan-y'; };
+    function zoomBy(f, cx, cy) {
+      const v = activeView();
+      const canvas = viewMode === '3d' ? c3 : c2;
+      const rect = canvas.getBoundingClientRect();
+      // 2D çizim alanı merkezi (kenar boşlukları dahil)
+      const ox = viewMode === '3d' ? rect.width / 2 : 42 + (rect.width - 62) / 2;
+      const oy = rect.height / 2;
+      const x = cx === undefined ? ox : cx - rect.left;
+      const y = cy === undefined ? oy : cy - rect.top;
+      const z = PC.Math.clamp(v.zoom * f, 0.5, viewMode === '3d' ? 20 : 60);
+      const k = z / v.zoom;
+      v.panX = x - ox - (x - ox - v.panX) * k;
+      v.panY = y - oy - (y - oy - v.panY) * k;
+      v.zoom = z;
+      touchMode();
+      renderPreview();
+    }
+    $('sim-zin').onclick = () => zoomBy(1.5);
+    $('sim-zout').onclick = () => zoomBy(1 / 1.5);
+    $('sim-fit').onclick = () => {
+      Object.assign(activeView(), { zoom: 1, panX: 0, panY: 0 });
+      if (viewMode === '3d') Object.assign(view3dState, { yaw: -0.65, pitch: 0.42 });
+      touchMode();
       renderPreview();
     };
-    const endDrag = () => { view3dState.dragging = false; };
-    c3.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
-    window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
-    window.addEventListener('mouseup', endDrag);
-    c3.addEventListener('touchstart', (e) => { if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
-    c3.addEventListener('touchmove', (e) => { if (e.touches[0]) moveDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
-    c3.addEventListener('touchend', endDrag);
+    [['sim-section', 'section'], ['sim-glass', 'glass']].forEach(([id, key]) => {
+      $(id).onclick = () => {
+        view3dState[key] = !view3dState[key];
+        $(id).setAttribute('aria-pressed', String(view3dState[key]));
+        renderPreview();
+      };
+    });
+    [c2, c3].forEach((canvas) => {
+      canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!pointers.size) dragged = false;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, btn: e.button, shift: e.shiftKey });
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        const p = pointers.get(e.pointerId);
+        if (!p) return;
+        const v = activeView();
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 6) dragged = true;
+        if (pointers.size === 2) {
+          const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)[1];
+          const before = Math.hypot(p.x - other.x, p.y - other.y);
+          const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+          v.panX += dx / 2;
+          v.panY += dy / 2;
+          p.x = e.clientX; p.y = e.clientY;
+          dragged = true;
+          zoomBy(before > 1 ? after / before : 1, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
+          return;
+        }
+        p.x = e.clientX; p.y = e.clientY;
+        if (viewMode === '3d' && p.btn !== 2 && !p.shift) {
+          view3dState.yaw += dx * 0.012;
+          view3dState.pitch = PC.Math.clamp(view3dState.pitch + dy * 0.012, -1.45, 1.45);
+        } else if (dragged) {
+          v.panX += dx;
+          v.panY += dy;
+        }
+        if (dragged) renderPreview();
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => canvas.addEventListener(type, (e) => pointers.delete(e.pointerId)));
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+    touchMode();
+
+    // Tek blok (SB), M01 ve adımlama
+    function goTo(progress) {
+      simPlaying = false;
+      stopNote = '';
+      simProgress = progress;
+      updatePlayButton();
+      renderPreview();
+      renderGCodePane();
+    }
+    $('sim-step').onclick = () => { if (timeline) goTo(PC.Toolpath.stepTarget(timeline, simProgress, 1)); };
+    $('sim-back').onclick = () => { if (timeline) goTo(PC.Toolpath.stepTarget(timeline, simProgress, -1)); };
+    $('sim-sb').onclick = () => {
+      singleBlock = !singleBlock;
+      stopAt = null;
+      if (singleBlock && simPlaying) stopAt = PC.Toolpath.stepTarget(timeline, simProgress, 1);
+      if (singleBlock && !simPlaying && simProgress >= 0.999) goTo(0);
+      $('sim-sb').setAttribute('aria-pressed', String(singleBlock));
+    };
+    $('sim-m01').onclick = () => {
+      optStop = !optStop;
+      $('sim-m01').setAttribute('aria-pressed', String(optStop));
+    };
 
     // Export / Download buttons
     function downloadText(filename, text) {
@@ -1891,7 +2090,10 @@
         if (v === 'tree' || v === 'gcode') closeMenu();
       } else if (a === 'addop') {
         const newOp = PC.State.createOperationTemplate(v, project);
-        project.operations.push(newOp);
+        // boşaltma kanalı parça kesilmeden önce yapılır
+        const cutAt = project.operations.findIndex((o) => o.type === 'partoff');
+        if (newOp.type === 'relief' && cutAt >= 0) project.operations.splice(cutAt, 0, newOp);
+        else project.operations.push(newOp);
         selectedOpId = newOp.id;
         recompile();
         renderTreePanel();

@@ -515,6 +515,8 @@
         return [{ field: 'toolId', kind: 'groove_part' }];
       case 'thread':
         return [{ field: 'toolId', kind: 'thread' }];
+      case 'relief':
+        return [{ field: 'toolId', kind: p.side === 'id' ? 'id_turn' : 'od_finish' }];
       case 'drill':
         return [{ field: 'toolId', kind: 'drill' }];
       case 'tap':
@@ -585,7 +587,8 @@
           params: {
             side: 'od', std: 'M', specName: 'M20', customPitch: '', majorD: 20,
             zStart: 2, zEnd: -18, passes: 6, springPasses: 2, minCut: 0.08, finishCut: 0.04,
-            firstCut: 0.35, angle: 60, chamferPull: 1.0, rpm: 900, clear: 3
+            firstCut: 0.35, angle: 60, chamferPull: 1.0, rpm: 900, clear: 3,
+            insert: 'std', noseR: 0, chipBreak: 'none', chipOutput: 'code', idRet: 1, barD: 0, barF: 0, barL: 0, chipLast: 'yes', chipExtra: 0, apTable: ''
           }
         };
       case 'drill':
@@ -621,6 +624,14 @@
           params: {
             fd: 'ax', fh: od, fs: Math.round(od * 0.75), fn: 2, fa: 0, fD: 12, ff: mat.mill.f,
             fz0: 0, fz1: -15, fpt: 'r', fpd: 3, ffp: 0.2, fcs: 5, fcl: 1, fyl: '', fso: 70, rpm: 2500
+          }
+        };
+      case 'relief':
+        return {
+          id, type: 'relief', name: 'Boşaltma Kanalı', enabled: true, toolId: 't2',
+          params: {
+            rstd: 'din76', side: 'od', rform: 'long', rload: 'normal', dia: 20, pitch: 2.5,
+            zShoulder: -20, f: 0.08, vc: 120, ap: 0.8, clear: 2, idRet: 1, useTNRC: true
           }
         };
       case 'partoff':

@@ -52,7 +52,7 @@
             }
           }
         }
-      } else if (seg.opType === 'id_turn' || seg.opType === 'drill' || seg.opType === 'tap') {
+      } else if (seg.opType === 'id_turn' || seg.opType === 'drill' || seg.opType === 'tap' || seg.inner) {
         if (r > grid.id[i]) {
           grid.id[i] = Math.min(grid.od[i], r);
         }
@@ -123,14 +123,17 @@
     const plotH = cssH - padT - padB;
     const scaleZ = plotW / (zMaxWorld - zMinWorld);
     const scaleR = plotH / (2 * rMaxWorld);
-    const scale = Math.min(scaleZ, scaleR);
+    const view = (opts && opts.view) || { zoom: 1, panX: 0, panY: 0 };
+    const baseScale = Math.min(scaleZ, scaleR);
+    const scale = baseScale * view.zoom;
 
     const zMid = (zMinWorld + zMaxWorld) / 2;
-    const toX = (z) => padL + plotW / 2 + (z - zMid) * scale;
-    const toY = (r) => padT + plotH / 2 - r * scale;
+    const toX = (z) => padL + plotW / 2 + (z - zMid) * scale + view.panX;
+    const toY = (r) => padT + plotH / 2 - r * scale + view.panY;
 
     // 1. Grid lines (10 mm step)
-    const gridStep = rMaxWorld > 50 ? 20 : 10;
+    const baseStep = rMaxWorld > 50 ? 20 : 10;
+    const gridStep = [baseStep, 10, 5, 2, 1, 0.5].find((s) => s <= baseStep && s * scale <= 90) || (view.zoom > 1 ? 0.5 : baseStep);
     ctx.strokeStyle = col.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -151,11 +154,11 @@
     ctx.font = '10px ui-monospace, monospace';
     ctx.textAlign = 'center';
     for (let z = Math.ceil(zMinWorld / gridStep) * gridStep; z <= zMaxWorld; z += gridStep) {
-      ctx.fillText('Z' + z, toX(z), cssH - 8);
+      ctx.fillText('Z' + Math.round(z * 10) / 10, toX(z), cssH - 8);
     }
     ctx.textAlign = 'right';
     for (let r = 0; r <= rMaxWorld; r += gridStep) {
-      ctx.fillText('Ø' + (r * 2), padL - 6, toY(r) + 3);
+      ctx.fillText('Ø' + Math.round(r * 20) / 10, padL - 6, toY(r) + 3);
     }
 
     // 2. Chuck Jaws (Z <= chuckZ)
@@ -194,12 +197,17 @@
     // 4. Dynamic In-Process Stock Removal Fill
     const progress = opts && opts.progress !== undefined ? opts.progress : 1;
     const showSim = opts && opts.showSim !== false;
-    const grid = createStockGrid(project, chuckZ, faceAllow + 1, 0.35);
+    const grid = createStockGrid(project, chuckZ, faceAllow + 1, Math.max(0.03, 0.35 / view.zoom));
 
     if (showSim && timeline && timeline.segments.length) {
       for (let i = 0; i < timeline.segments.length; i++) {
         const s = timeline.segments[i];
         if (s.tStart > progress) break;
+        // iç diş delik tarafından keser
+        if ((s.opType === 'thread' || s.opType === 'relief') && s.inner === undefined) {
+          const op = (project.operations || []).find((o) => o.id === s.opId);
+          s.inner = !!(op && op.params.side === 'id');
+        }
         const span = Math.max(1e-9, s.tEnd - s.tStart);
         const u = Math.min(1, (progress - s.tStart) / span);
         applyCutSegmentToGrid(grid, s, u);
