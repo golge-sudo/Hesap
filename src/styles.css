@@ -779,3 +779,10 @@ input[type="number"]::-webkit-inner-spin-button {
 .pwa-status { font-size: 12px; color: var(--mut); padding: 2px 4px; align-self: center; }
 .pwa-status.ok { color: var(--ok, #1a7f37); }
 .pwa-status.warn { color: var(--bad, #c0392b); font-weight: 600; }
+
+/* Yeni Hızlı Araçlar ekranları telefonda da iki sütun */
+#pbk .g, #pkn .g, #paf .g, #pks .g { grid-template-columns: 1fr 1fr; align-items: end; }
+#pbk .g label, #pkn .g label, #paf .g label, #pks .g label { min-width: 0; }
+/* Hızlı başlat düğmesi: Hızlı Araçlar'da gizli, CAM'de daha küçük */
+body:has(#legacy-view:not([hidden])) .fab { display: none; }
+@media (max-width: 700px) { .fab { width: 40px; height: 40px; font-size: 17px; opacity: .9; } }

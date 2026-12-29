@@ -13,6 +13,7 @@
     polygon: 'G112 Çokgen',
     flats: 'Anahtar Yüzü',
     relief: 'Boşaltma Kanalı (DIN 76 / 509)',
+    turn_tap: 'Torna Kılavuzu',
     partoff: 'Parça Kesme + Arka Pah'
   };
 
@@ -27,10 +28,11 @@
     polygon: 'G112 kutupsal',
     flats: 'Anahtar yüzü',
     relief: 'DIN 76 / DIN 509',
+    turn_tap: 'Ana fener mili G84/G32',
     partoff: 'Kesme + arka pah'
   };
 
-  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'polygon', 'flats', 'relief', 'partoff'];
+  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'turn_tap', 'polygon', 'flats', 'relief', 'partoff'];
 
   // Element / işlem türü ikonları: sade çizgi şemaları (marka görseli değil)
   function opIconSvg(type) {
@@ -42,6 +44,7 @@
       case 'groove': return open + '<path d="M6 9h16v13h8V9h28"/><path d="M6 30h52" stroke-dasharray="3 3"/></svg>';
       case 'thread': return open + '<path d="M6 18l5-9 5 18 5-18 5 18 5-18 5 18 5-18 5 18 5-18 5 9"/></svg>';
       case 'drill': return open + '<path d="M16 11h18v14H16z"/><path d="M34 18l22-7v14z"/><path d="M4 18h8" stroke-dasharray="2 2"/></svg>';
+      case 'turn_tap':
       case 'tap': return open + '<path d="M8 10h30v16H8z"/><path d="M13 10v16M18 10v16M23 10v16M28 10v16M33 10v16"/><path d="M38 18h14M46 12v12M52 12v12"/></svg>';
       case 'polygon': return open + '<path d="M20 6h24l12 12-12 12H20L8 18z"/><circle cx="32" cy="18" r="2.4" fill="currentColor" stroke="none"/></svg>';
       case 'flats': return open + '<path d="M18 8h28M18 28h28"/><path d="M18 8a14 14 0 0 0 0 20M46 8a14 14 0 0 1 0 20"/></svg>';
@@ -1011,7 +1014,7 @@
       const chk = (key, label) => `<label class="chk-row"><input type="checkbox" data-pf="${key}"${p[key] !== false ? ' checked' : ''}><span>${label}</span></label>`;
 
       if (op.type === 'face') {
-        fields += num('ap', 'Kaba Paso ap (mm)', '0.1') + num('finAp', 'Finiş Paso (mm)', '0.05') + num('f', 'İlerleme F (mm/dev)', '0.02') + num('vc', 'Kesme Hızı Vc', '10') + num('zTarget', 'Hedef Z', '0.1') + num('xOver', 'Merkez Geçişi X', '0.2');
+        fields += PC.TurnForm.fields('facing').map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('');
       } else if (op.type === 'od_turn' || op.type === 'id_turn') {
         fields += chk('doRough', 'Kaba Tornalama (G71)') + chk('doFinish', 'Finiş Tornalama (G70)') +
           chk('useTNRC', 'Takım burnu telafisi (G41/G42) kullan') +
@@ -1020,92 +1023,27 @@
           num('fRough', 'Kaba İlerleme F', '0.02') + num('fFinish', 'Finiş İlerleme F', '0.01') +
           num('vcRough', 'Kaba Vc (m/dk)', '10') + num('vcFinish', 'Finiş Vc (m/dk)', '10');
       } else if (op.type === 'groove') {
-        fields += sel('side', 'Yön', [['od', 'Dış Çap (OD)'], ['id', 'İç Çap (ID)']]) +
-          num('zStart', 'Kanal Başlangıç Z', '0.5') + num('width', 'Kanal Genişliği (mm)', '0.5') +
-          num('bottomD', 'Dip Çap Ø (mm)', '0.5') + num('topD', 'Üst Çap Ø (mm)', '0.5') +
-          num('bladeW', 'Bıçak Genişliği (mm)', '0.2') + num('peck', 'Gagalama Q (mm)', '0.2') +
-          num('dwellMs', 'Dip Bekleme (ms)', '50') + num('f', 'İlerleme F', '0.01') + num('vc', 'Vc (m/dk)', '10');
+        fields += PC.GrooveForm.fields().map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('');
       } else if (op.type === 'thread') {
         const stdList = Object.keys(PC.Threads.THR).map((k) => [k, k]);
         const specList = (PC.Threads.THR[p.std || 'M'] || PC.Threads.THR.M).map((r) => [r[0], r[0]]);
         p.method = PC.Turning.threadMethod(p, project);
         if (p.method === 'chip' && (!p.chipBreak || p.chipBreak === 'none')) p.chipBreak = 'normal';
+        p.shape = p.shape || 'dd';
         fields += sel('side', 'Yön', [['od', 'Dış Diş'], ['id', 'İç Diş']]) +
-          sel('std', 'Standart', stdList) + sel('specName', 'Ölçü', specList) +
-          num('majorD', 'Anma Çapı Ø (mm)', '0.5') + num('customPitch', 'Özel Hatve P (boş: tablo)', '0.25') +
+          sel('shape', 'Diş Tipi', [['dd', 'Silindirik'], ['kd', 'Konik'], ['ca', 'Çok ağızlı']]) +
+          PC.ThreadForm.fields(p).map(([k, l, o]) => o === 'txt' ? txt(k, l) : Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('') +
           num('zStart', 'Başlangıç Z', '0.5') + num('zEnd', 'Bitiş Z', '0.5') +
-          num('passes', 'Kaba Paso Sayısı', '1') + num('springPasses', 'Yay (Boş) Paso', '1') +
-          num('firstCut', 'İlk Paso (mm)', '0.05') + num('minCut', 'Min Paso (mm)', '0.01') +
-          num('rpm', 'Devir (S sabit)', '50') +
-          sel('insert', 'Elmas (Uç) Tipi', [['std', 'Standart derinlik'], ['full', 'Tam profil'], ['partial', 'Kısmi profil (V)']]) +
-          (p.insert === 'partial' ? num('noseR', 'Burun Radyüsü (mm)', '0.01') : '') +
-          sel('method', 'Diş Yöntemi', [['g76', 'G76 Çevrimi'], ['g92', 'G92 Çevrimi'], ['g32', 'Düz G32'], ['chip', 'G32 Talaş Kırma']]);
-        if (p.method === 'chip') {
-          fields += sel('chipBreak', 'Dalga Sıklığı', [['fine', 'Sık (1 devir)'], ['normal', 'Normal (2 devir)'], ['coarse', 'Seyrek (3 devir)']]) +
-            sel('chipOutput', 'Çıktı', [['code', 'Düz kod'], ['macro', 'Fanuc Macro B']]) +
-            sel('chipLast', 'Son Salınımlı Pasoda Sık Dalga', [['yes', 'Evet'], ['no', 'Hayır']]) +
-            (p.insert === 'partial' ? '' : num('chipExtra', 'Tepe Sıyırma: Çapta Fazla Malzeme (mm)', '0.05')) +
-            txt('apTable', 'ap Tablosu: toplam radyal derinlikler (boş: otomatik)');
-          if (p.side === 'id') {
-            if (p.idRet === undefined) p.idRet = 1;
-            fields += num('idRet', 'İç Diş Geri Çekilme (delikten, çapta mm)', '0.1') +
-              num('barD', 'Bara Çapı (mm)', '1') + num('barF', 'Bara Ekseninden Uca (mm)', '0.5') +
-              num('barL', 'Bara Sarkma Boyu (mm)', '1');
-          }
-        }
-      } else if (op.type === 'drill') {
-        fields += sel('dir', 'Delik Yönü', [['face', 'Alın (Z)'], ['rad', 'Radyal (X)']]) +
-          num('n', 'Delik Sayısı', '1') + num('a0', 'Başlangıç Açısı C', '15') +
-          (p.dir === 'rad' ? num('partD', 'Parça Ø (X)', '1') + num('zPos', 'Delik Z Konumu', '0.5') : num('pcd', 'Delik Dairesi Ø (0: Merkez)', '1') + num('z0', 'Alın Yüzey Z', '0.5')) +
-          num('D', 'Matkap Ø (mm)', '0.5') + num('dep', 'Derinlik (mm)', '1') +
-          num('bt', 'Çıkış Payı (mm)', '0.5') + num('qq', 'Gagalama Q (mm)', '1') +
-          num('vc', 'Vc (m/dk)', '5') + num('fz', 'Devir Başı İlerleme', '0.01');
-      } else if (op.type === 'tap') {
-        const stdList = Object.keys(PC.Threads.THR).map((k) => [k, k]);
-        const specList = (PC.Threads.THR[p.std || 'M'] || PC.Threads.THR.M).map((r) => [r[0], r[0]]);
-        fields += sel('dir', 'Kılavuz Yönü', [['face', 'Alın (Z)'], ['rad', 'Radyal (X)']]) +
-          sel('std', 'Standart', stdList) + sel('name', 'Ölçü', specList) +
-          num('n', 'Delik Sayısı', '1') + num('a0', 'Başlangıç Açısı C', '15') +
-          (p.dir === 'rad' ? num('partD', 'Parça Ø (X)', '1') + num('zPos', 'Konum Z', '0.5') : num('pcd', 'Delik Dairesi Ø', '1') + num('z0', 'Alın Yüzey Z', '0.5')) +
-          num('dep', 'Diş Derinliği (mm)', '1') + sel('hand', 'Yön', [['R', 'Sağ'], ['L', 'Sol']]) +
-          num('vc', 'Vc (m/dk)', '2') + txt('rigidM', 'Rijit Kodu (M29 / M329)');
-      } else if (op.type === 'polygon') {
-        fields += sel('io', 'Kontur', [['o', 'Dış Kontur'], ['i', 'İç Kontur']]) +
-          sel('st', 'Ölçü Türü', [['1', 'Anahtar Ölçüsü (S)'], ['2', 'Köşe Çapı']]) +
-          sel('lead', 'Giriş', [['1', 'Teğet Yay'], ['2', 'Dik Giriş']]) +
-          num('n', 'Kenar Sayısı', '1') + num('s', 'Ölçü (mm)', '0.5') + num('raw', 'Ham Çap Ø', '0.5') +
-          num('d', 'Takım Ø (mm)', '0.5') + num('f', 'İlerleme F (mm/dk)', '10') +
-          num('z0', 'Z Başlangıç', '0.5') + num('z1', 'Z Son', '0.5') +
-          sel('pt', 'Paso Türü', [['m', 'Çok Paso'], ['s', 'Tek Paso'], ['r', 'Kaba + Finiş']]) +
-          num('pd', 'Kademe (mm)', '0.5') + num('rpm', 'Canlı Takım Devir', '100');
-      } else if (op.type === 'flats') {
-        fields += sel('fd', 'Kinematik', [['rad', 'Radyal (C sabit)'], ['rady', 'Radyal + Y'], ['ax', 'Eksenel Polar'], ['axy', 'Eksenel + Y']]) +
-          num('fh', 'Parça Ø (mm)', '0.5') + num('fs', 'Anahtar Ölçüsü (mm)', '0.5') +
-          num('fn', 'Yüz Sayısı', '1') + num('fa', 'Başlangıç Açısı C', '15') +
-          num('fD', 'Takım Ø (mm)', '0.5') + num('ff', 'İlerleme F (mm/dk)', '10') +
-          num('fz0', 'Z Yüzey', '0.5') + num('fz1', 'Z Duvar', '0.5') +
-          sel('fpt', 'Paso', [['m', 'Çok Paso'], ['s', 'Tek Paso'], ['r', 'Kaba + Finiş']]) +
-          num('fpd', 'Kademe (mm)', '0.5') + num('rpm', 'Canlı Takım Devir', '100');
+          ((project.meta || {}).controller === 'siemens' ? num('passes', 'Kaba Paso Sayısı', '1') : '');
+      } else if (['drill', 'tap', 'turn_tap', 'polygon', 'flats'].includes(op.type)) {
+        const list = PC.LiveForm.fields(op.type, p);
+        fields += list.map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : o === 'dec' ? txt(k, l).replace('<input', '<input inputmode="decimal"') : txt(k, l)).join('') +
+          ((op.type === 'polygon' || op.type === 'flats') ? num('rpm', 'Canlı Takım Devir', '100') : '') +
+          (op.type === 'tap' && !list.some((f) => f[0] === 'rigidM') ? txt('rigidM', 'Rijit Kodu (M29 / M329)') : '');
       } else if (op.type === 'relief') {
-        fields += sel('rstd', 'Standart', [['din76', 'DIN 76 (diş sonu)'], ['din509', 'DIN 509 (omuz)']]) +
-          sel('side', 'Konum', [['od', 'Dış'], ['id', 'İç']]);
-        if (p.rstd === 'din509') {
-          fields += sel('rform', 'Form', [['E', 'E (yalnız silindir)'], ['F', 'F (silindir + alın)']]) +
-            sel('rload', 'Zorlanma', [['normal', 'Normal'], ['fatigue', 'Yüksek (yorulma)']]) +
-            num('dia', 'Silindir Çapı Ø', '0.5');
-        } else {
-          fields += sel('rform', p.side === 'id' ? 'Form (C uzun / D kısa)' : 'Form (A uzun / B kısa)', [['long', 'Normal (uzun)'], ['short', 'Kısa']]) +
-            num('dia', 'Diş Anma Çapı Ø', '0.5') + num('pitch', 'Hatve', '0.25');
-        }
-        fields += num('zShoulder', 'Omuz Alnı Z', '0.5') + num('ap', 'Paso Derinliği (yarıçap)', '0.1') +
-          num('f', 'İlerleme F', '0.01') + num('vc', 'Vc (m/dk)', '10') +
-          sel('useTNRC', 'Takım Burnu Telafisi', [['yes', 'G41/G42 kullan'], ['no', 'Kullanma']]) +
-          (p.side === 'id' ? num('idRet', 'Geri Çekilme (yarıçap)', '0.5') : num('clear', 'Güvenli Mesafe', '0.5'));
+        fields += PC.ReliefForm.fields(p).map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('');
       } else if (op.type === 'partoff') {
-        fields += num('partZ', 'Kesme Z Konumu', '0.5') + num('od', 'Dış Çap Ø', '0.5') +
-          num('chamferLen', 'Arka Pah Boyu (0: yok)', '0.2') + num('chamferAng', 'Arka Pah Açısı (°)', '5') +
-          num('bladeW', 'Bıçak Genişliği (mm)', '0.2') + sel('refCorner', 'Referans Köşe', [['l', 'Sol Köşe'], ['r', 'Sağ Köşe']]) +
-          num('endX', 'Kesme Sonu X', '0.5') + num('fPart', 'Kesme İlerlemesi F', '0.01') + num('vc', 'Vc (m/dk)', '10');
+        fields += PC.TurnForm.fields('partoff').map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('');
       }
 
       return `<div class="g op-inspector">${fields}</div>`;
@@ -1242,7 +1180,7 @@
             ${OP_TILE_ORDER.map((type) => {
               const desc = OP_DESCRIPTIONS[type] || '';
               const label = OP_LABELS[type] || type;
-              const wide = type === 'partoff';
+              const wide = false;
               return `<button type="button" class="op-tile${wide ? ' wide' : ''}" data-a="addop" data-v="${esc(type)}" title="${esc(label + ' — ' + desc)}">${opIconSvg(type)}<span class="t-txt"><b>${esc(label)}</b><small>${esc(desc)}</small></span></button>`;
             }).join('')}
           </div>
@@ -1285,12 +1223,13 @@
             selectedOp.params[key] = inp.value;
           }
           recompile();
-          if (inp.tagName === 'SELECT' && (key === 'std' || key === 'dir' || key === 'fd' || key === 'side' || key === 'chipBreak' || key === 'insert' || key === 'method' || key === 'rstd')) {
+          if (inp.tagName === 'SELECT' && (key === 'std' || key === 'dir' || key === 'fd' || key === 'side' || key === 'chipBreak' || key === 'insert' || key === 'method' || key === 'rstd' || key === 'shape' || key === 'specName' || key === 'pt' || key === 'fpt')) {
             if (key === 'std') {
-              const firstSpec = PC.Threads.DEF_THREAD[inp.value] || PC.Threads.THR[inp.value][0][0];
+              const firstSpec = PC.Threads.DEF_THREAD[inp.value] || (PC.Threads.THR[inp.value] || PC.Threads.THR.M)[0][0];
               if (selectedOp.type === 'thread') selectedOp.params.specName = firstSpec;
               else selectedOp.params.name = firstSpec;
             }
+            if (selectedOp.type === 'thread' && (key === 'std' || key === 'specName')) { delete selectedOp.params.majorD; delete selectedOp.params.customPitch; recompile(); }
             renderTreePanel();
           }
         };

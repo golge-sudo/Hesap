@@ -83,8 +83,8 @@
     });
     if (pr.error) return { lines: ['(BOSALTMA KANALI HATA, OZETE BAKIN)'], moves: [], checks: [[false, pr.error]], summary: pr.error };
     const inner = p.side === 'id';
-    const clear = Math.max(0.5, num(p.clear, 2)), ret = Math.max(0.1, num(p.idRet, 1));
-    const feed = num(p.f, 0.08), ap = Math.max(0.1, num(p.ap, 0.8));
+    const clear = Math.max(0.5, num(p.clear, 2)), ret = Math.max(0.1, num(p.idRetD, 1)) / 2; // çapta girilir
+    const feed = Math.max(0.01, num(p.f, 0.08)), ap = Math.max(0.1, num(p.ap, 0.8));
     const comp = p.useTNRC !== false && p.useTNRC !== 'no';
     const xOut = inner ? pr.d - 2 * ret : pr.d + 2 * clear;
     if (!(xOut > 0)) return { lines: ['(BOSALTMA KANALI HATA, OZETE BAKIN)'], moves: [], checks: [[false, 'Geri çekilme çapı sıfırdan küçük.']], summary: 'Çap küçük' };
@@ -149,6 +149,7 @@
     checks.push([noseR <= pr.r + 1e-6, `Uç radyüsü ${M.fmtHuman(noseR)} ≤ kanal radyüsü ${M.fmtHuman(pr.r)}`]);
     checks.push([true, comp ? 'Takım burnu telafisi açık: ofset sayfasında R ve T girili olmalı' : 'Telafi kapalı: rampa ve yayda uç radyüsü kadar sapma olur']);
     checks.push([true, 'Takım rampaya ve alna girebilmeli (35° uç veya kopyalama kalemi)']);
+    if (inner) M.boreSafe(lines, moves, 2);
     return { lines, moves, checks, summary: `${inner ? 'İç' : 'Dış'} boşaltma kanalı ${pr.name}, omuz Z${M.fmtHuman(pr.zs)}.` };
   }
 

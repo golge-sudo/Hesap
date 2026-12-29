@@ -336,7 +336,7 @@
 
     const ctrl = (project.meta && project.meta.controller) || 'mori';
     const cycleMode = (project.meta && project.meta.cycleMode) || 'cycle';
-    const useG75 = cycleMode === 'cycle' && ctrl !== 'siemens';
+    const useG75 = cycleMode === 'cycle' && ctrl !== 'siemens' && peck > 0; // Q=0: açık G01 dalma
 
     lines.push(`G00 X${M.fmtCNC(xApproach)} Z${M.fmtCNC(zPositions[0])}`);
     moves.push({ type: 'rapid', z: zPositions[0], r: rApproach });
@@ -388,19 +388,19 @@
       const dChBot = isID ? topD + 2 * cTop : topD - 2 * cTop;
       const rChBot = dChBot / 2;
       // Right edge chamfer (cut with blade's right corner -> Z_prog = Z_edge - bladeW)
-      const zRightStart = zStart + cTop - bladeW;
+      const zRightStart = zStart + cTop + 0.3 - bladeW;
       const zRightEnd = zStart - bladeW;
       lines.push(`G00 X${M.fmtCNC(xApproach)} Z${M.fmtCNC(zRightStart)}`);
       lines.push(`G00 X${M.fmtCNC(dTopClear)}`);
       lines.push(`G01 X${M.fmtCNC(dChBot)} Z${M.fmtCNC(zRightEnd)} F${M.fmtCNC(fCh)}`);
       lines.push(`G00 X${M.fmtCNC(xApproach)}`);
-      moves.push({ type: 'rapid', z: zStart + cTop, r: rApproach });
-      moves.push({ type: 'rapid', z: zStart + cTop, r: dTopClear / 2 });
+      moves.push({ type: 'rapid', z: zStart + cTop + 0.3, r: rApproach });
+      moves.push({ type: 'rapid', z: zStart + cTop + 0.3, r: dTopClear / 2 });
       moves.push({ type: 'feed', z: zStart, r: rChBot, f: fCh, cut: true });
       moves.push({ type: 'rapid', z: zStart, r: rApproach });
 
       // Left edge chamfer (cut with blade's left corner -> Z_prog = Z_edge)
-      const zLeftStart = zLeft - cTop;
+      const zLeftStart = zLeft - cTop - 0.3;
       const zLeftEnd = zLeft;
       lines.push(`G00 Z${M.fmtCNC(zLeftStart)}`);
       lines.push(`G00 X${M.fmtCNC(dTopClear)}`);
@@ -411,6 +411,8 @@
       moves.push({ type: 'feed', z: zLeftEnd, r: rChBot, f: fCh, cut: true });
       moves.push({ type: 'rapid', z: zLeftEnd, r: rApproach });
     }
+
+    if (isID) M.boreSafe(lines, moves, Math.max(2, clear));
 
     checks.push([true, `Kanal Ø${M.fmtHuman(bottomD)}, genişlik ${M.fmtHuman(width)} mm (${zPositions.length} dalma)`]);
     checks.push([bladeW <= width + 1e-6, `Bıçak genişliği (${M.fmtHuman(bladeW)}) uygun`]);
@@ -493,7 +495,7 @@
 
   // Diş yöntemi: 'g76', 'g92', 'g32' (düz), 'chip' (talaş kırmalı).
   function threadMethod(p, project) {
-    if (['g76', 'g92', 'g32', 'chip'].includes(p.method)) return p.method;
+    if (['g76', 'g76a', 'g92', 'g32', 'chip'].includes(p.method)) return p.method;
     if (p.method !== 'cycle' && p.chipBreak && p.chipBreak !== 'none') return 'chip';
     // eski projeler: G76/G92 ayrımı o zamanki program ayarından gelir
     const meta = (project && project.meta) || {};
@@ -508,7 +510,11 @@
     const spec = PC.Threads.getThreadSpec(p.std || 'M', p.specName || 'M20');
     const customPitch = M.parseNum(p.customPitch, null);
     const pitch = customPitch && customPitch > 0 ? customPitch : spec.P;
-    const angle = M.parseNum(p.angle, spec.angle || 60);
+    const form = PC.Threads.threadForm(p.std || 'M');
+    const angle = { W: 55, T: 30, A: 29 }[form] || 60;
+    const stop = (msg) => ({ lines: ['(DIS HATASI, OZETE BAKIN)'], moves: [], checks: [[false, msg]], summary: msg, error: msg });
+    if (p.std !== 'MAN' && p.specName && spec.name !== p.specName && !(customPitch > 0)) return stop('Ölçü tabloda yok: ' + p.specName);
+    if (p.std === 'NPT' && (p.shape !== 'kd' || (project.meta || {}).controller === 'siemens')) return stop('NPT koniktir: Hızlı Araçlar > Konik diş kullanın.');
     const majorD = Math.max(1, M.parseNum(p.majorD, spec.D));
     const zStart = M.parseNum(p.zStart, 2);
     const zEnd = M.parseNum(p.zEnd, -20);
@@ -520,8 +526,7 @@
     const chamferPull = Math.max(0, Math.min(9.9, M.parseNum(p.chamferPull, 1.0)));
     const clear = Math.max(1, M.parseNum(p.clear, 3));
 
-    const tm = PC.Threads.turningThreadMetrics(pitch, angle, side);
-    let H = tm.height;
+    let H = PC.Threads.threadDepth(form, side, pitch);
 
     const ctrl = (project.meta && project.meta.controller) || 'mori';
     const useG76 = threadMethod(p, project) === 'g76' && ctrl !== 'siemens';
@@ -548,8 +553,9 @@
       }
     }
 
-    const targetD = isID ? majorD : majorD - 2 * H;
-    const startD = isID ? majorD - 2 * H - 2 * clear : majorD + 2 * clear;
+    const D1 = form === 'T' || form === 'A' ? majorD - pitch : majorD - 2 * H; // iç dişte delik çapı
+    const targetD = isID ? D1 + 2 * H : majorD - 2 * H;
+    const startD = isID ? D1 - 1 : majorD + 2 * clear;
     const startR = Math.max(0.5, startD / 2);
     const method = threadMethod(p, project);
     if (method === 'chip') {
@@ -557,6 +563,21 @@
       const res = generateChipThread({ ...op, params: cp }, project, { isID, ctrl, H, pitch, angle, majorD, zStart, zEnd, passes, firstCut, clear, insert });
       res.checks = insertChecks.concat(res.checks);
       return res;
+    }
+
+    if (ctrl !== 'siemens' && PC.ThreadCycles) {
+      const zA = Math.min(0, zStart), has = (v) => v !== undefined && v !== '', or = (v, d) => (has(v) ? v : d), pos = (v) => (Number(v) > 0 ? v : '');
+      const res = PC.ThreadCycles.calcThreadTurn({
+        side, shape: p.shape || 'dd', cycle: method, std: p.std || 'M', name: p.specName || 'M20', manForm: p.manForm || 'M',
+        D: pos(p.majorD), P: pos(p.customPitch), N: p.N, shift: p.shift || 'z', taperN: or(p.taperN, 16), taperDir: p.taperDir || 'b',
+        zA, L: zA - zEnd, lin: zStart - zA, h: pos(p.h), ang: p.ang || 'auto', dq: pos(p.firstCut), dmin: p.minCut, fin: p.finishCut,
+        mfin: or(p.springPasses, 1), chamfer: or(p.chamfer, Math.round(chamferPull * 10)), method: p.cutP || '1', clr: or(p.clear, 2),
+        hand: p.hand || 'R', rpm: or(p.rpm, 900), insert, noseR: p.noseR, zmax: p.zmax
+      });
+      if (res.error) return stop(res.error);
+      // devir satırını program başlığı verir; sol dişte yön değiştirmek için durdurulup yeniden verilir
+      const out = res.lines.flatMap((l) => (/^G97 /.test(l) ? (p.hand === 'L' ? ['M05', l] : []) : [l]));
+      return { lines: out, moves: res.moves, checks: res.checks, summary: res.info[0] + '. ' + res.info[3] };
     }
 
     const lines = [];
@@ -593,7 +614,7 @@
         ? roughH * Math.sqrt(k / passes)
         : H;
       const dPass = isID
-        ? (majorD - 2 * H) + 2 * depth
+        ? D1 + 2 * depth
         : majorD - 2 * depth;
       const rPass = dPass / 2;
       if (method === 'g32') {

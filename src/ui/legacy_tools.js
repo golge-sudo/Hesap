@@ -158,7 +158,7 @@
     }
 
     function fillM(std, sel) {
-      $('qM').innerHTML = PC.Threads.THR[std].map((r) => '<option>' + r[0] + '</option>').join('');
+      $('qM').innerHTML = (PC.Threads.THR[std] || PC.Threads.THR.M).map((r) => '<option>' + r[0] + '</option>').join('');
       $('qM').value = sel || PC.Threads.DEF_THREAD[std];
     }
 
@@ -379,6 +379,7 @@
       const Dd = g('ccd'), Rr = g('ccr'), Zc = g('ccz');
       if (!(Dd > 0) || !(Rr > 0) || Zc === null) return fail('Ø > 0, R > 0 ve Z girilmeli.');
       const e1 = Math.max(0, num('ke1', 2)), e2 = Math.max(0, num('ke2', 2)), cl = num('kcl', 2), F = num('kf', 0.1);
+      if (!(F > 0)) return fail('İlerleme F sıfırdan büyük olmalı.');
       const nc = $('ktm').value === 'n';
       cond('kurl', nc); cond('kkcl', nc);
       const rn = nc ? Math.max(0, num('kur', 0)) : 0;
@@ -479,6 +480,7 @@
       const e1 = Math.max(0, num('ke1', 2));
       const e2 = pk ? 0 : Math.max(0, num('ke2', 2));
       const cl = num('kcl', 2), F = num('kf', 0.1), Fp = num('kfp', 0.06), W = num('kw', 3), kxv = num('kx', -1);
+      if (!(F > 0 && Fp > 0)) return fail('İlerleme F sıfırdan büyük olmalı.');
       $('kz0t').textContent = pk ? 'Parça yüzü Z (bitmiş uç)' : 'Konik başlangıç Z';
       const kst = shp === 'pah' || shp === 'ar' || shp === 'ra' ? $('kst').value : 'c';
       cond('kacl', kst === 'a');
@@ -615,7 +617,7 @@
 
     // ===== Diş çekme (torna) ve torna merkez kılavuzu =====
     const fillSel = (id, std, sel) => {
-      $(id).innerHTML = PC.Threads.THR[std].map((r) => '<option>' + r[0] + '</option>').join('');
+      $(id).innerHTML = (PC.Threads.THR[std] || PC.Threads.THR.M).map((r) => '<option>' + r[0] + '</option>').join('');
       $(id).value = sel || PC.Threads.DEF_THREAD[std];
     };
 
@@ -761,6 +763,10 @@
       $('s2d').hidden = !dt; $('dt').hidden = !(dt && $('qd').value);
       $('s2s').hidden = op !== 'ds'; $('pds').hidden = !(op === 'ds' && $('dyer').value && $('dsh').value);
       $('ptt').hidden = op !== 'tt';
+      $('pkn').hidden = op !== 'kn';
+      $('pbk').hidden = op !== 'bk';
+      $('paf').hidden = op !== 'af';
+      $('pks').hidden = op !== 'ks';
     }
 
     function pickShape(sh) {
@@ -780,7 +786,9 @@
     }
 
     function copyText(btnId, preId) {
-      const b = $(btnId), pre = $(preId), txt = pre.textContent;
+      const b = typeof btnId === 'string' ? $(btnId) : btnId, pre = typeof preId === 'string' ? $(preId) : preId;
+      // ✓/✗ kontrol satırları programa kopyalanmaz
+      const txt = pre.textContent.split('\n').filter((l) => !/^[✓✗]/.test(l)).join('\n').trim();
       const done = (m) => { b.textContent = m; setTimeout(() => { b.textContent = 'G-kodu kopyala'; }, 2000); };
       // Pano API'si yoksa veya reddedilirse (iOS / güvenli olmayan bağlam) metni seçip eski yöntemle kopyala
       const fallback = () => {
@@ -801,6 +809,13 @@
     }
 
     const legRoot = $('legacy-view');
+    legRoot.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      const pre = b.previousElementSibling;
+      if (!pre.textContent.split('\n').some((l) => /^[A-Z(%]/.test(l))) { b.textContent = 'Kopyalanacak kod yok'; setTimeout(() => { b.textContent = 'G-kodu kopyala'; }, 2000); return; }
+      copyText(b, pre);
+    });
     legRoot.addEventListener('input', () => {
       icons(); steps(); calc(); calcD(); calcF(); calcT(); calcH(); calcK(); calcDS(); calcTT();
     });

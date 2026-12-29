@@ -370,7 +370,12 @@
 
       lines.push(ctrl.comment(`=== OP ${i + 1}: ${sanitizeName(op.name)} ===`));
 
-      if (op.type === 'face') {
+      if (PC.Math.badFeed(p)) {
+        summary = 'İlerleme sıfırdan büyük olmalı (alan: ' + PC.Math.badFeed(p) + '). Kod üretilmedi.';
+        lines.push(ctrl.comment('HATA: ILERLEME GECERSIZ, KOD URETILMEDI'));
+        checks = [[false, summary]];
+        opMoves = [];
+      } else if (op.type === 'face') {
         res = PC.Turning.generateFacing(op, project, snap.before, tool);
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, mat.turning.roughVc), maxRpm).forEach(l => lines.push(l));
@@ -449,7 +454,15 @@
         if (needsC) fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         if (res.lines.length) {
-          res.lines.forEach(l => lines.push(l));
+          // devir: canlı takımda profil şablonu, merkezde ana fener mili (G97 ile G96 iptal)
+          res.lines.forEach(l => {
+            const m = /^(?:G97 )?S(\d+)/.exec(l);
+            if (!m || (isTap && p.hand === 'L')) return lines.push(l);
+            fillTpl(needsC ? ctrl.tLiveSpeed : ctrl.tRpm, { RPM: +m[1] }).forEach(x => lines.push(x));
+            if (isTap) lines.push(l);
+          });
+          if (needsC) fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
+          else lines.push('M05');
         } else if (res.error) {
           lines.push(ctrl.comment(`HATA: ${res.error}`));
         }
@@ -496,6 +509,25 @@
         opMoves = res.moves;
         checks = res.checks;
         summary = res.summary;
+      } else if (op.type === 'turn_tap') {
+        // Hızlı Araçlar ile aynı çekirdek; ana fener mili, X0
+        let r = PC.ThreadCycles.calcTurnTap({ ...p, X: 0, fmode: p.fmode || 'G99' });
+        if ((project.meta || {}).controller === 'siemens') r = { error: 'Siemens için torna kılavuzu üretilmez.' };
+        checks = r.error ? [[false, r.error]] : r.checks;
+        summary = r.error || r.info[0];
+        opMoves = [];
+        if (!r.error) {
+          fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+          if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
+          r.lines.forEach(l => lines.push(l));
+          if (p.fmode === 'G98') lines.push('G99'); // sonraki operasyonlar mm/dev çalışır
+          if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
+          fillTpl(ctrl.home, {}).forEach(l => lines.push(l));
+          fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
+          const z0 = M.parseNum(p.z0, 0), zs = z0 + M.parseNum(p.cs, 5), zb = z0 - M.parseNum(p.dep, 15);
+          const f = PC.ThreadCycles.threadInfo(p.std, p.name).P;
+          opMoves = [{ type: 'rapid', z: zs, r: 0 }, { type: 'feed', z: zb, r: 0, f, cut: true }, { type: 'feed', z: zs, r: 0, f }];
+        }
       } else if (op.type === 'partoff') {
         res = PC.Turning.generatePartOff(op, project, snap.before, tool);
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));

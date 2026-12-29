@@ -86,7 +86,7 @@
     if (ang === 'auto') ang = String(form === 'W' ? 55 : (form === 'T' ? 30 : (form === 'A' ? 29 : 60)));
     ang = parseInt(ang, 10);
     const rpm = num0(p.rpm);
-    if (!(rpm > 0)) return fail('Devir > 0 olmalı.');
+    if (!(rpm >= 1)) return fail('Devir en az 1 olmalı.');
     const tp = sh === 'kd', Nt = num0(p.taperN);
     if (tp && !(Nt > 0)) return fail('Konik oranı N > 0 olmalı.');
     const sgn = tp ? (p.taperDir === 'b' ? 1 : -1) : 0, slope = tp ? 1 / Nt : 0;
@@ -101,7 +101,8 @@
     for (let i = 0; i < mfin; i++) depths.push(h);
     const D1 = (form === 'T' || form === 'A') ? D - P : D - 2 * h, Dmax = D1 + 2 * h;
     const xsAt = (c) => (od ? D - 2 * c : D1 + 2 * c), Xs0 = od ? D : D1, xeOff = sgn * slope * L, ze = zA - L;
-    const Xa = od ? Xs0 + 2 * clr : Xs0 - 2 * clr;
+    // iç diş: yol üzerindeki en dar delikten çapta 1 mm geri
+    const Xa = od ? Xs0 + 2 * clr : Xs0 + Math.min(-sgn * slope * lin, xeOff) - 1;
     const Rcyc = tp ? -sgn * slope * (lin + L) / 2 : 0, Xfin = xsAt(h) + xeOff;
     const shiftQ = sh === 'ca' && p.shift === 'q' && cy !== 'g76';
     const L2 = [
@@ -158,7 +159,14 @@
     if (cy === 'g76') checks.push([numOr(p.chamfer, 0) >= 0 && numOr(p.chamfer, 0) <= 99, 'Çıkış pahı r 0-99 arasında']);
     if (od) checks.push([Xfin > 0, 'Diş dibi çapı > 0']); else checks.push([D1 > 0, 'Ön delik çapı > 0']);
     if (insertCheck) checks.unshift(insertCheck);
-    return { lines: L2, info, checks, hints };
+    const moves = [], mv = (type, z, x) => moves.push(type === 'feed' ? { type, z, r: x / 2, f: lead, cut: true } : { type, z, r: x / 2 });
+    for (let j = 0; j < N; j++) {
+      const z = zA + lin + (sh === 'ca' && !shiftQ ? j * P : 0);
+      depths.forEach((c) => {
+        mv('rapid', z, Xa); mv('rapid', z, xsAt(c) - sgn * slope * lin); mv('feed', ze, xsAt(c) + xeOff); mv('rapid', ze, Xa); mv('rapid', z, Xa);
+      });
+    }
+    return { lines: L2, info, checks, hints, moves };
 
     function chipTurn() {
       const CT = PC.ChipThread;
@@ -182,7 +190,7 @@
         flank: Math.max(0, ang / 2 - 1), xOut, asMacro, fmt
       });
       const lines = [
-        '(DIS CEKME DIS ' + safeName(ti.name) + ' P' + fmt(P) + ' TALAS KIRMA ' + mode.toUpperCase() + (asMacro ? ' MAKRO' : '') + ')',
+        '(DIS CEKME ' + (od ? 'DIS ' : 'IC ') + safeName(ti.name) + ' P' + fmt(P) + ' TALAS KIRMA ' + mode.toUpperCase() + (asMacro ? ' MAKRO' : '') + ')',
         'G97 S' + Math.round(rpm) + ' ' + (p.hand === 'L' ? 'M04' : 'M03'),
         ...(od ? [] : ['(IC DIS, ON DELIK CAPI ' + fmt(dia) + ')']),
         ...prog.lines
@@ -223,7 +231,7 @@
     if (!(dep > 0) || cs === null || rc === null || !(vc > 0) || !(nx > 0)) {
       return fail('Derinlik, mesafeler, Vc ve max devir girilmeli (> 0).');
     }
-    const rpm = Math.floor(Math.min(1000 * vc / (Math.PI * D), nx)), cy = p.cycle, left = p.hand === 'L', g99 = p.fmode === 'G99';
+    const rpm = Math.max(1, Math.floor(Math.min(1000 * vc / (Math.PI * D), nx))), cy = p.cycle, left = p.hand === 'L', g99 = p.fmode === 'G99';
     const F = g99 ? P : rpm * P, Fs = F.toFixed(3), zs = z0 + cs, zb = z0 - dep, Rv = rc - cs, Xv = num0(p.X), m29 = String(p.m29 || '').trim();
     const L = ['(KILAVUZ ' + safeName(ti.name) + ' P' + fmt(P) + ')'];
     const spin = left ? 'M04' : 'M03';

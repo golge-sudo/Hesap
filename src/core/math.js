@@ -163,6 +163,19 @@
   }
 
   PC.Math = {
+    // girilmiş ama sıfır/eksi/sayı olmayan ilerleme alanı varsa adını döndürür (boş: varsayılan)
+    badFeed(p) {
+      return ['f', 'fPart', 'fChamfer', 'fRough', 'fFinish', 'ff'].find((k) => p[k] !== undefined && p[k] !== '' && !(Number(String(p[k]).replace(',', '.')) > 0));
+    },
+    // iç çap işlemi: delik önünde konumlan, içeri Z ile gir, sonunda Z ile çık
+    boreSafe(lines, moves, z) {
+      const m = lines.map((l) => /^G00 X(-?[\d.]+)/.exec(l)).find(Boolean);
+      if (!m) return;
+      lines.unshift(`G00 X${m[1]} Z${this.fmtCNC(z)}`);
+      lines.push(`G00 Z${this.fmtCNC(z)}`);
+      moves.unshift({ type: 'rapid', z, r: moves[0].r });
+      moves.push({ type: 'rapid', z, r: moves[moves.length - 1].r });
+    },
     PI,
     fmt,
     fmtCNC,

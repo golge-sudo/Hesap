@@ -27,7 +27,8 @@
     const z0 = M.parseNum(p.z0, 0);
     const z1 = M.parseNum(p.z1, -5);
     const F = M.parseNum(p.f, 150);
-    const fp = M.parseNum(p.fp, 0.2);
+    if (!(F > 0)) return { error: 'İlerleme F sıfırdan büyük olmalı.', lines: [], checks: [], summary: '', moves: [] };
+    const fp = M.parseNum(p.fp, 0.2); // finiş payı, ilerleme değil
     const pt = p.pt || 'm';
     const pd = pt === 's' ? Math.abs(z1 - z0) : M.parseNum(p.pd, 2.5);
     const c0 = M.parseNum(p.c0, 0) || 0;
@@ -274,6 +275,7 @@
     }
 
     const rawN = (1000 * vc) / (PI * Dn);
+    if (Math.min(rawN, nx) < 1) return { error: 'Hesaplanan devir 1 altında: Vc, max devir ve çapı kontrol edin.', lines: [], moves: [], checks: [] };
     const rpm = Math.floor(Math.min(rawN, nx));
     const tip = isTap ? 0 : (Dn / 2) / Math.tan((ta * PI) / 360);
     const prog = dep + tip + bt;
@@ -292,7 +294,7 @@
     const ff = isTap ? f.toFixed(3) : fmt(f);
     const L = [];
     const prep = (p.prep || '').trim();
-    const ms = (p.rigidM || '').trim();
+    const ms = String(p.rigidM || '').trim();
     if (prep) L.push(prep);
     L.push('G98');
 
@@ -303,12 +305,14 @@
 
     L.push(rad ? 'G00 X' + fmt(Xs) + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) : 'G00 X' + fmt(pc) + ' Z' + fmt(zs) + ' C' + fmt(ang(0)));
     if (left) L.push((p.lon || '').trim() || '(SOL DIS ACMA KODU GIRILMEDI)');
-    L.push('S' + rpm + (ms ? ' ' + ms : ''));
+    // delmede rijit kod yazılmaz, takım devri yönüyle birlikte başlatılır
+    L.push(isTap ? 'S' + rpm + (ms ? ' ' + ms : '') : 'G97 S' + rpm + (!rad && !pc ? ' M03' : ' M13'));
     L.push(rad ? code + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) + ' X' + fmt(xb) + tail : code + ' X' + fmt(pc) + ' C' + fmt(ang(0)) + ' Z' + fmt(zb) + tail);
     for (let i = 1; i < n; i++) L.push('C' + fmt(ang(i)));
     L.push('G80');
     if (left) L.push((p.loff || '').trim() || '(SOL DIS KAPAMA KODU GIRILMEDI)');
     L.push(rad ? 'G00 X' + fmt(Xs) : 'G00 Z' + fmt(zs));
+    L.push('G99'); // G98 modal kalmasın
 
     const ch = [
       [rawN <= nx, 'Devir sınıra takılmadı (' + Math.round(rawN) + ' hesaplanan / ' + nx + ' max)'],

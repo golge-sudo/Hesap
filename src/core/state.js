@@ -132,7 +132,7 @@
             specName: 'M24x2',
             customPitch: 1.5,
             majorD: 24,
-            zStart: 2,
+            zStart: 5,
             zEnd: -19.5,
             passes: 6,
             springPasses: 2,
@@ -520,6 +520,7 @@
       case 'drill':
         return [{ field: 'toolId', kind: 'drill' }];
       case 'tap':
+      case 'turn_tap':
         return [{ field: 'toolId', kind: 'tap' }];
       case 'polygon':
       case 'flats':
@@ -586,7 +587,7 @@
           id, type: 'thread', name: 'Diş Çekme', enabled: true, toolId: 't5',
           params: {
             side: 'od', std: 'M', specName: 'M20', customPitch: '', majorD: 20,
-            zStart: 2, zEnd: -18, passes: 6, springPasses: 2, minCut: 0.08, finishCut: 0.04,
+            zStart: 8, zEnd: -18, passes: 6, springPasses: 2, minCut: 0.08, finishCut: 0.04,
             firstCut: 0.35, angle: 60, chamferPull: 1.0, rpm: 900, clear: 3,
             insert: 'std', noseR: 0, chipBreak: 'none', chipOutput: 'code', idRet: 1, barD: 0, barF: 0, barL: 0, chipLast: 'yes', chipExtra: 0, apTable: ''
           }
@@ -614,7 +615,7 @@
           id, type: 'polygon', name: 'G112 Çokgen', enabled: true, toolId: 't8',
           params: {
             io: 'o', st: '1', lead: '1', n: 6, s: Math.round(od * 0.75), raw: od, c0: 0,
-            d: 8, f: mat.mill.f, cd: 'p', pay: 0.5, ap: 3, zs: 2, z0: 0, z1: -10,
+            d: 8, f: mat.mill.f, cd: 'p', pay: 0.5, ap: 5, zs: 2, z0: 0, z1: -10,
             pt: 'r', pd: 3, fp: 0.2, rpm: 2500
           }
         };
@@ -633,6 +634,11 @@
             rstd: 'din76', side: 'od', rform: 'long', rload: 'normal', dia: 20, pitch: 2.5,
             zShoulder: -20, f: 0.08, vc: 120, ap: 0.8, clear: 2, idRet: 1, useTNRC: true
           }
+        };
+      case 'turn_tap':
+        return {
+          id, type: 'turn_tap', name: 'Torna Kılavuzu', enabled: true, toolId: buildOperationTemplate('tap', project).toolId,
+          params: { std: 'M', name: 'M10', dep: 15, z0: 0, cs: 5, rc: 2, vc: 10, nx: 3000, cycle: 'g84r', hand: 'R', fmode: 'G99', m29: '' }
         };
       case 'partoff':
         return {

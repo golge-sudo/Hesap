@@ -297,7 +297,7 @@
       assert(a.lines && same(a.lines, ['(DIS CEKME DIS ELLE P1.5)', 'G97 S600 M03', 'G00 X28. Z4.5', 'G76 P010060 Q100 R0.05', 'G76 X22.16 Z-20. P920 Q230 F1.5', 'G00 X28.']), 'G76 dış metrik M24x1.5 satırları (X22.16, P920, Q230)');
       // Tr20x4 iç diş: küçük Ø = D - P, büyük Ø = küçük + 2h, açı 30
       const b = run({ side: 'id', std: 'TR', name: 'Tr20x4', D: '', P: '' });
-      assert(b.lines && same(b.lines, ['(DIS CEKME IC TR20X4 P4.)', 'G97 S600 M03', 'G00 X12. Z12.', 'G76 P010030 Q100 R0.05', 'G76 X20.5 Z-20. P2250 Q560 F4.', 'G00 X12.']), 'G76 iç Trapez Tr20x4 (X20.5, P2250, açı 30)');
+      assert(b.lines && same(b.lines, ['(DIS CEKME IC TR20X4 P4.)', 'G97 S600 M03', 'G00 X15. Z12.', 'G76 P010030 Q100 R0.05', 'G76 X20.5 Z-20. P2250 Q560 F4.', 'G00 X15.']), 'G76 iç Trapez Tr20x4 (X20.5, P2250, açı 30)');
       // ACME 1/2-10 dış: h = 1.524, açı 29
       const c = run({ std: 'AC', name: '1/2-10 ACME', D: '', P: '' });
       assert(c.lines && c.lines[3] === 'G76 P010029 Q100 R0.05' && c.lines[4] === 'G76 X9.652 Z-20. P1524 Q380 F2.54', 'G76 dış ACME 1/2-10 (X9.652, P1524, açı 29)');
@@ -325,7 +325,7 @@
       // Vida tabloları: adlar sayılarla uyumlu, ISO 261 kaba hatveler
       const COARSE = { 1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 5: 0.8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3, 27: 3, 30: 3.5 };
       assert(TH.THR.M.every((r) => COARSE[r[1]] === r[2] && r[0] === 'M' + r[1]), 'Metrik kaba tablo ISO 261 hatveleriyle uyumlu');
-      assert(TH.THR.MF.length === 14 && TH.THR.MF.every((r) => r[0] === 'M' + r[1] + 'x' + r[2]), 'Metrik ince tablo 14 satır ve adlar sayılarla uyumlu');
+      assert(TH.THR.MF.length === 15 && TH.THR.MF.every((r) => r[0] === 'M' + r[1] + 'x' + r[2]), 'Metrik ince tablo 15 satır ve adlar sayılarla uyumlu');
       assert(TH.THR.TR.every((r) => r[0] === 'Tr' + r[1] + 'x' + r[2] && r[2] < r[1]), 'Trapez tablosu: ad = Tr + Ø + x + hatve');
       assert(TH.THR.AC.length === 23 && TH.THR.AC.every((r) => new RegExp('-' + r[2] + ' ACME$').test(r[0])), 'ACME tablosu 23 satır, adlardaki TPI sayılarla uyumlu');
     }
@@ -390,7 +390,7 @@
       assert(pc.code.includes('TALAS KIRMA') && !pc.code.includes('G00 X24.1 '), 'Kısmi uçta tepe fazlası uygulanmaz');
       Object.assign(op.params, { insert: 'std', method: 'g32' });
       const g = PC.Post.compileProgram(p).code;
-      assert(g.includes('G32 DUZ DIS') && !g.includes('TALAS KIRMA') && !g.includes('G76 X21'), 'Düz G32 yöntemi');
+      assert(/G32 Z-/.test(g) && !g.includes('TALAS KIRMA') && !g.includes('G76 X21'), 'Düz G32 yöntemi');
       op.params.method = 'cycle';
       assert(!PC.Post.compileProgram(p).code.includes('TALAS'), 'Çevrim yönteminde talaş kırma üretilmez');
       Object.assign(op.params, { method: 'chip', chipOutput: 'macro', zStart: 4 });

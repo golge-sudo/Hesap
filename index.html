@@ -123,6 +123,10 @@
           <select id="op">
             <option value="">Seçin…</option>
             <option value="pol">Çokgen (dış/iç kontur)</option>
+            <option value="kn">Kanal Açma</option>
+            <option value="af">Alın Tornalama</option>
+            <option value="ks">Parça Kesme</option>
+            <option value="bk">Boşaltma Kanalı</option>
             <option value="dr">Delme</option>
             <option value="tp">Kılavuz</option>
             <option value="fl">Anahtar yüzü</option>
@@ -433,6 +437,10 @@
 <section><h2>G-kod</h2><pre id="dsout"></pre><button id="dscp">G-kodu kopyala</button>
 <p class="n">Radyal pah/finiş değerleri ve G76 birimleri Fanuc el kitabı örneklerine göredir. G76 iki satırda R(d) finiş payıdır (yarıçap değeri, ortak kaynak yorumu), P(k) ve Q(Δd) mikron yarıçaptır. Giriş mesafesi önerisi 3 × hatve, kesin değer servo zaman sabitine bağlıdır. Tek satır G76 yalnızca FS10/11 biçimi açıkken çalışır (Fanuc el kitabı: Q başlangıç açısı bu biçimde).</p></section>
 </div>
+<div id="pbk" hidden></div>
+<div id="pkn" hidden></div>
+<div id="paf" hidden></div>
+<div id="pks" hidden></div>
 <div id="ptt" hidden>
 <section><h2>Kılavuz (torna, merkez)</h2><div id="tdia"></div><div class="g">
 <label class="w"><span class="lt">Diş standardı</span><select id="ttS"><option value="M">Metrik kaba</option><option value="MF">Metrik ince</option><option value="UNC">UNC</option><option value="UNF">UNF</option><option value="BSW">BSW</option><option value="BSF">BSF</option><option value="G">BSP G (silindirik)</option><option value="NPT">NPT (konik)</option></select></label>
@@ -482,6 +490,11 @@
   <script src="src/sim/view3d.js"></script>
   <script src="src/sim/view3d_gl.js"></script>
   <script src="src/ui/legacy_tools.js"></script>
+  <script src="src/ui/relief_form.js"></script>
+  <script src="src/ui/thread_form.js"></script>
+  <script src="src/ui/live_form.js"></script>
+  <script src="src/ui/groove_form.js"></script>
+  <script src="src/ui/turn_forms.js"></script>
   <script src="src/ui/app.enhanced.js"></script>
   <script src="src/ui/pwa.js"></script>
 </body>
