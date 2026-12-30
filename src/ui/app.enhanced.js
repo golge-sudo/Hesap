@@ -460,7 +460,6 @@
 
         <div class="card">
           <div class="card-hd"><h2>Takım &amp; Paylar — Otomatik Takım Seçimi</h2>
-            <span class="todo-tag" title="Referans etiketi doğrulanmadı: alan adları tezgah ekranından teyit edilecek">TODO-ETIKET</span>
           </div>
           <div class="allow-list">${allowRows || '<p class="n">Henüz operasyon yok. 3. İşlemler adımından ekleyin.</p>'}</div>
           <div class="btn-bar" style="margin-bottom:0">
@@ -778,7 +777,6 @@
         <div class="card">
           <div class="card-hd">
             <h2>1. Kontur Geometrisi</h2>
-            <span class="todo-tag" title="Referans etiketi doğrulanmadı: eleman adları tezgah ekranından teyit edilecek">TODO-ETIKET</span>
             <div class="seg-mini">
               <button type="button" id="c-side-od" class="${contourSide === 'od' ? 'on' : ''}">Dış Çap (OD)</button>
               <button type="button" id="c-side-id" class="${contourSide === 'id' ? 'on' : ''}">İç Çap (ID)</button>
@@ -1173,7 +1171,6 @@
       el.innerHTML = `
         <div class="card">
           <div class="card-hd"><h2>3. İşlem Türü Seç</h2>
-            <span class="todo-tag" title="Referans etiketi doğrulanmadı: işlem türü adları tezgah ekranından teyit edilecek">TODO-ETIKET</span>
           </div>
           <p class="n" style="margin:0 0 8px">Tek tıkla işlem ekleyin. Takımlar <b>tool.kind</b> türüne göre otomatik atanır; kütüphanede eksikse uyarı çıkar.</p>
           <div class="op-type-grid" id="op-type-grid">
