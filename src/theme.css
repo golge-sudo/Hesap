@@ -40,3 +40,50 @@
 .sim-wrap :has(>.pc-ov){position:relative}.sim-wrap{position:relative}
 @media(max-width:767px){#top-menu-btn{font-size:0;width:40px;height:40px;padding:0}#top-menu-btn:after{content:"☰";font-size:20px}#topbar .top-menu-btn{margin-left:0}.pc-mode{margin-top:0}.pc-home #step-nav{margin:0}.pc-home .pc-box{margin:6px 0}.pc-home .pc-kontur{margin-bottom:6px}}
 .sim-wrap:has(#view-2d-btn.on) .pc-ov{display:none!important}
+.pc-info,.pc-tools,#step-nav small{display:none}
+@media(min-width:768px){.pc-gear{display:block}.pc-moon{display:grid}}
+@media(min-width:768px){
+ #softkeys,.fab,#fab,#prog-strip{display:none!important}body{padding-bottom:8px!important}
+ #topbar{display:flex;align-items:center;gap:10px}
+ .pc-info{display:flex;flex:1;min-width:0;overflow:hidden}.pc-info>div{padding:0 10px;border-left:1px solid var(--line);font-size:13px;font-weight:700;white-space:nowrap;color:#eef4fb}.pc-info small{display:block;font-weight:400;color:#a7b5c6;font-size:11px}
+ .pc-mode{margin:0;width:230px;flex:none}.pc-mode button{min-height:34px;font-size:13px;padding:4px}
+ .pc-tools{display:flex;gap:4px}.pc-tools button{min-height:36px;padding:4px 9px;font-size:12px;width:auto}
+ #top-menu-btn{font-size:0}#top-menu-btn:after{content:"☰";font-size:18px}
+ #cam-view{grid-template-columns:150px minmax(0,2fr) minmax(0,3fr);height:calc(100vh - 86px);align-items:stretch}
+ #cam-view>.left-col,#cam-view>.right-col{overflow:auto;min-height:0}
+ #step-nav{grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:8px;margin:0;overflow:auto}
+ #step-nav button{display:grid;grid-template-columns:34px 1fr;column-gap:8px;text-align:left;align-items:center;min-height:74px;flex:none;width:100%}
+ #step-nav button b{grid-row:span 2;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--cyan);color:#fff}
+ #step-nav small{display:block;color:var(--mut);font-weight:400;font-size:11.5px}#step-nav button[aria-selected="true"] small{color:#fff}
+ #cam-view>.left-col{grid-column:2;grid-row:1}#cam-view>.right-col{grid-column:3;grid-row:1}
+ .sim-wrap canvas{max-height:46vh}
+}
+@media(min-width:768px) and (max-width:1099px){#cam-view>.right-col{display:block}}
+@media(min-width:768px){.sim-wrap>p,.sim-wrap .hint{display:none}.gcode-card{display:flex;flex-direction:column;height:100%}.gcode-card pre,.gcode-card .gcode-view,.gcode-card .code{flex:1;max-height:none!important;min-height:0;overflow:auto;font-size:12px}}
+@media(min-width:1100px){#cam-view>.right-col{grid-template-rows:minmax(0,1fr)}.right-col>.sim-wrap{overflow:auto;max-height:100%}.right-col>.gcode-card{min-height:0;margin:0}}
+h2>svg,h3>svg{width:18px;height:18px;color:var(--acc);vertical-align:-3px;margin-right:7px;flex:none}
+#legacy-view #op{display:none}.pc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:8px}
+.pc-tiles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:78px;font-size:12px;line-height:1.25;white-space:normal;padding:8px 4px}
+.pc-tiles svg{width:30px;height:30px;color:var(--acc)}.pc-tiles button.on{background:var(--cyan);color:#fff;border-color:var(--cyan)}.pc-tiles button.on svg{color:#fff}
+.pc-sheet h4{margin:0 0 2px;color:var(--acc)}
+@media(min-width:768px) and (max-width:1099px){.pc-info{visibility:hidden}.pc-tools button{padding:4px 6px}.pc-mode{width:190px}}
+@media(max-width:767px){
+ #step-stock .g,#step-stock .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ #step-stock input[type=number],#step-contour input[type=number]{min-width:0;width:100%}
+ .pc-code .gcode-card{order:1;min-width:0;width:100%;max-width:100%}.pc-code #cam-view>*{min-width:0;max-width:100%}.pc-code #cam-view{display:flex;flex-direction:column;align-items:stretch}.pc-code #cam-view .left-col{order:2}.pc-code #cam-view .right-col{display:contents}.pc-code .sim-wrap{order:3}
+}
+@media(max-width:767px){#step-stock select{font-size:13px;padding-left:6px}}
+/* Açık temada başlık ve +/− düğmeleri görünür kalsın */
+:root[data-theme="light"] #topbar h1,:root[data-theme="light"] #topbar .brand,:root[data-theme="light"] #topbar button,:root[data-theme="light"] .pc-info>div,:root[data-theme="light"] .pc-info small{color:var(--ink)}
+:root[data-theme="light"] #topbar{background:var(--card)}:root[data-theme="light"] #topbar button{background:var(--card);border-color:var(--line)}
+:root[data-theme="light"] #topbar *{color:var(--ink)}:root[data-theme="light"] #topbar .pc-gear{color:var(--acc)}
+:root[data-theme="light"] input[type=number]~button,:root[data-theme="light"] input[type=number]+* button,:root[data-theme="light"] .g button:not(.btn-sm):not([data-a="go"]):empty{color:var(--ink)}
+/* Dik tablet: adımlar üstte, iki sütun */
+@media(min-width:768px) and (max-width:999px){
+ #cam-view{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ #step-nav{grid-column:1/-1;flex-direction:row}#step-nav button{min-height:52px;flex:1}
+ #cam-view>.left-col{grid-column:1;grid-row:2}#cam-view>.right-col{grid-column:2;grid-row:2}
+}
+input[data-enhanced]~button{color:var(--ink)}
+@media(min-width:768px) and (max-width:999px){input[data-enhanced]~button{width:24px!important}input[data-enhanced]~button:last-child{right:2px!important}input[data-enhanced]~button:not(:last-child){right:28px!important}input[data-enhanced]{padding-right:54px!important}}
+:root[data-theme="light"] #topbar [class*=pill],:root[data-theme="light"] #top-metrics *{background:#e3f6ea;color:#146c3a!important}

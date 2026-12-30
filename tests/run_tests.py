@@ -159,7 +159,7 @@ def main() -> int:
             document.querySelector('#step-nav [data-a="go"][data-v="tree"]').click();
             const opBefore = document.querySelectorAll('.op-card').length;
             check(opBefore === 6, 'Process Tree shows 6 operations');
-            check(document.querySelectorAll('#op-type-grid .op-tile').length === 10, 'Op type grid shows 10 operation types');
+            check(document.querySelectorAll('#op-type-grid .op-tile').length === 12, 'Op type grid shows 12 operation types');
 
             document.getElementById('view-3d-btn').click();
             check(!document.getElementById('sim-canvas-3d').hidden, '3D view toggle switches canvas');
@@ -217,7 +217,7 @@ def main() -> int:
             check(!!fixedSel && fixedSel.value !== '' && !document.querySelector('#step-tree .op-inspector .miss'), 'Inspector auto-select restores matching tool');
 
             // Inspector typing keeps focus (Process Tree list refreshes without replacing inspector)
-            const numInp = document.querySelector('#step-tree .op-inspector input[type="number"]');
+            const numInp = document.querySelector('#step-tree .op-inspector input[inputmode], #step-tree .op-inspector input[type="text"]:not([data-of="name"]), #step-tree .op-inspector input[type="number"]');
             if (numInp) {
               numInp.focus();
               numInp.value = String(parseFloat(numInp.value || '0') + 0.1);

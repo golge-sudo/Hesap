@@ -421,6 +421,7 @@
         summary = res.summary;
       } else if (op.type === 'groove') {
         res = PC.Turning.generateGroove(op, project, snap.before, tool);
+        (res.warns || []).forEach((text) => snap.alerts.push({ level: 'warn', text }));
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, mat.groove.vc), maxRpm).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
@@ -442,6 +443,22 @@
         fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
         opMoves = res.moves;
         checks = res.checks;
+        (res.warns || []).forEach((text) => snap.alerts.push({ level: 'warn', text }));
+        // Dış diş: anma çapı konturla uyuşmalı (yalnız silindirik diş)
+        const poly = sim.odResolved && sim.odResolved.polyline, major = M.parseNum(p.majorD, 0), zEnd = M.parseNum(p.zEnd, 0);
+        if (p.side !== 'id' && (!p.shape || p.shape === 'dd') && poly && major > 0 && zEnd < 0) {
+          let dia = 0;
+          for (let z = zEnd + 0.05; z < -0.05; z += 0.25) {
+            for (let n = 1; n < poly.length; n++) {
+              const [z0, r0] = poly[n - 1], [z1, r1] = poly[n];
+              if (z0 !== z1 && z >= Math.min(z0, z1) && z <= Math.max(z0, z1)) dia = Math.max(dia, 2 * (r0 + ((r1 - r0) * (z - z0)) / (z1 - z0)));
+            }
+          }
+          const pitch = PC.ThreadCycles.threadInfo(p.std, p.specName) || {};
+          const P = M.parseNum(p.customPitch, 0) || pitch.P || 1.5;
+          if (dia > major + 0.1) checks = [...checks, [false, `Kontur çapı Ø${M.fmtHuman(dia)} diş anma çapı Ø${M.fmtHuman(major)} değerinden büyük: takım malzemeye dalar.`]];
+          else if (dia > 0 && dia < major - 0.6 * P) checks = [...checks, [false, `Kontur çapı Ø${M.fmtHuman(dia)} diş anma çapı Ø${M.fmtHuman(major)} için küçük: diş oluşmaz.`]];
+        }
         summary = res.summary;
       } else if (op.type === 'drill' || op.type === 'tap') {
         const isTap = op.type === 'tap';

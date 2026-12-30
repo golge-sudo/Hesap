@@ -3,6 +3,7 @@
 //   node tests/run_node.js --update   -> altın kopyayı BİLEREK yenile (G-kod değişikliği onaylandıysa)
 'use strict';
 require('./thread_fix_tests.js');
+require('./groove_tests.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const MODULES = [

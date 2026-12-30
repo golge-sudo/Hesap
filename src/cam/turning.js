@@ -227,7 +227,7 @@
       if (useG71 && doRough) {
         finishLines.push(`${useTNRC ? comp + ' ' : ''}G00 X${M.fmtCNC(rapidStartX)} Z${M.fmtCNC(safeZStart)}`);
         finishLines.push(`G70 P${pNum} Q${qNum}`);
-        finishLines.push(`${useTNRC ? 'G40 ' : ''}G00 X${M.fmtCNC(rapidStartX)} Z${M.fmtCNC(safeZStart)}`);
+        finishLines.push(useTNRC ? `G40 G00 X${M.fmtCNC(rapidStartX + (isID ? 0 : 2))} Z${M.fmtCNC(safeZStart + 1)}` : `G00 X${M.fmtCNC(rapidStartX)} Z${M.fmtCNC(safeZStart)}`);
       } else {
         finishLines.push(`G00 X${M.fmtCNC(rapidStartX)} Z${M.fmtCNC(safeZStart)}`);
         finishLines.push(`${useTNRC ? comp + ' ' : ''}G00 X${M.fmtCNC(firstPt[1] * 2)} Z${M.fmtCNC(safeZStart)}`);
@@ -312,6 +312,24 @@
     const lines = [];
     const moves = [];
     const checks = [];
+    const warns = [];
+
+    // [z0, z1] aralığında takımın ineceği üst çaptan taşan kontur çapı (yoksa null)
+    const contour = project.contours && project.contours[side];
+    const poly = contour && contour.segments && contour.segments.length ? PC.Contour.resolveContour(contour, side).polyline : [];
+    function materialAt(z0, z1) {
+      let worst = null;
+      for (let n = 1; n < poly.length; n++) {
+        const [za, ra] = poly[n - 1], [zb, rb] = poly[n];
+        const lo = Math.max(z0, Math.min(za, zb)), hi = Math.min(z1, Math.max(za, zb));
+        if (za === zb || lo > hi) continue;
+        [lo, hi].forEach((z) => {
+          const d = 2 * (ra + ((rb - ra) * (z - za)) / (zb - za));
+          if (isID ? d < topD - 0.1 : d > topD + 0.1) worst = worst === null ? d : (isID ? Math.min(worst, d) : Math.max(worst, d));
+        });
+      }
+      return worst;
+    }
 
     if (bladeW > width + 1e-6) {
       checks.push([false, `Bıçak genişliği (${M.fmtHuman(bladeW)}) kanal genişliğinden (${M.fmtHuman(width)}) büyük.`]);
@@ -390,6 +408,11 @@
       // Right edge chamfer (cut with blade's right corner -> Z_prog = Z_edge - bladeW)
       const zRightStart = zStart + cTop + 0.3 - bladeW;
       const zRightEnd = zStart - bladeW;
+      const rightWall = materialAt(zStart + 0.02, zStart + cTop + 0.3) !== null;
+      const leftWall = materialAt(zLeft - cTop - 0.3, zLeft - 0.02) !== null;
+      if (rightWall) warns.push('Kanalın sağında omuz var: o taraftaki pah pasosu üretilmedi.');
+      if (leftWall) warns.push('Kanalın solunda omuz var: o taraftaki pah pasosu üretilmedi.');
+      const markR = [lines.length, moves.length];
       lines.push(`G00 X${M.fmtCNC(xApproach)} Z${M.fmtCNC(zRightStart)}`);
       lines.push(`G00 X${M.fmtCNC(dTopClear)}`);
       lines.push(`G01 X${M.fmtCNC(dChBot)} Z${M.fmtCNC(zRightEnd)} F${M.fmtCNC(fCh)}`);
@@ -400,9 +423,11 @@
       moves.push({ type: 'rapid', z: zStart, r: rApproach });
 
       // Left edge chamfer (cut with blade's left corner -> Z_prog = Z_edge)
+      if (rightWall) { lines.length = markR[0]; moves.length = markR[1]; }
+      const markL = [lines.length, moves.length];
       const zLeftStart = zLeft - cTop - 0.3;
       const zLeftEnd = zLeft;
-      lines.push(`G00 Z${M.fmtCNC(zLeftStart)}`);
+      lines.push(rightWall ? `G00 X${M.fmtCNC(xApproach)} Z${M.fmtCNC(zLeftStart)}` : `G00 Z${M.fmtCNC(zLeftStart)}`);
       lines.push(`G00 X${M.fmtCNC(dTopClear)}`);
       lines.push(`G01 X${M.fmtCNC(dChBot)} Z${M.fmtCNC(zLeftEnd)} F${M.fmtCNC(fCh)}`);
       lines.push(`G00 X${M.fmtCNC(xApproach)}`);
@@ -410,6 +435,14 @@
       moves.push({ type: 'rapid', z: zLeftStart, r: dTopClear / 2 });
       moves.push({ type: 'feed', z: zLeftEnd, r: rChBot, f: fCh, cut: true });
       moves.push({ type: 'rapid', z: zLeftEnd, r: rApproach });
+      if (leftWall) { lines.length = markL[0]; moves.length = markL[1]; }
+    }
+
+    // Kontur denetimi: takım bitmiş parçaya girmesin (bıçağın kapladığı Z aralığı dahil)
+    const bad = materialAt(zLeft + 0.02, zStart - 0.02);
+    if (bad !== null) {
+      checks.push([false, `Kanal üst çapı Ø${M.fmtHuman(topD)}, kontur bu bölgede Ø${M.fmtHuman(bad)}: takım malzemeye girer. Kanal Z konumunu, genişliğini veya üst çapını düzeltin.`]);
+      return { lines: [], moves: [], checks, warns, summary: 'Kanal konturla çakıştığı için üretilmedi.' };
     }
 
     if (isID) M.boreSafe(lines, moves, Math.max(2, clear));
@@ -418,7 +451,7 @@
     checks.push([bladeW <= width + 1e-6, `Bıçak genişliği (${M.fmtHuman(bladeW)}) uygun`]);
     if (cTop > 0) checks.push([2 * cTop <= width + 1e-6, `Kanal üst pah C${M.fmtHuman(cTop)} genişliğe sığıyor`]);
 
-    return {
+    return { warns,
       lines,
       moves,
       checks,
@@ -577,7 +610,7 @@
       if (res.error) return stop(res.error);
       // devir satırını program başlığı verir; sol dişte yön değiştirmek için durdurulup yeniden verilir
       const out = res.lines.flatMap((l) => (/^G97 /.test(l) ? (p.hand === 'L' ? ['M05', l] : []) : [l]));
-      return { lines: out, moves: res.moves, checks: res.checks, summary: res.info[0] + '. ' + res.info[3] };
+      return { lines: out, moves: res.moves, checks: res.checks, warns: res.warns, summary: res.info[0] + '. ' + res.info[3] };
     }
 
     const lines = [];

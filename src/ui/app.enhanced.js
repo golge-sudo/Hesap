@@ -72,11 +72,13 @@
       name: 'Çelik Mil (Standart)',
       icon: '🔩',
       stock: { type: 'solid', od: 50, partLen: 80, faceAllow: 1.5, chuckZ: -90, chuckJawDia: 68, material: 'steel' },
+      // [çap, Z, pah] : diş kademesi Ø24, Z-20'de Ø48 omuz
+      od: [[24, 0, 1], [24, -20], [48, -20, 1], [48, -85]],
       ops: [
         { type: 'face', name: 'Alın Düzeltme', params: { ap: 1, finAp: 0.2, f: 0.2, vc: 180 } },
         { type: 'od_turn', name: 'Dış Tornalama', params: { doRough: true, doFinish: true, ap: 2, retract: 0.5, uFin: 0.4, wFin: 0.15, fRough: 0.25, fFinish: 0.1, vcRough: 180, vcFinish: 220 } },
-        { type: 'groove', name: 'Emniyet Kanalı', params: { side: 'od', zStart: -15, width: 3, bottomD: 22, topD: 48, bladeW: 3, peck: 1.5, f: 0.08, vc: 110 } },
-        { type: 'thread', name: 'M24x1.5 Diş', params: { side: 'od', std: 'MF', specName: 'M24x1.5', majorD: 24, zStart: 2, zEnd: -18, passes: 6, springPasses: 2, rpm: 900 } },
+        { type: 'groove', name: 'Emniyet Kanalı', params: { side: 'od', zStart: -16.2, width: 3, bottomD: 22, topD: 24, bladeW: 3, peck: 1.5, f: 0.08, vc: 110 } },
+        { type: 'thread', name: 'M24x1.5 Diş', params: { side: 'od', std: 'MF', specName: 'M24x1.5', majorD: 24, zStart: 5, zEnd: -18, passes: 6, springPasses: 2, rpm: 900 } },
         { type: 'partoff', name: 'Parça Kesme', params: { partZ: -80, od: 48, chamferLen: 1.5, bladeW: 3, fChamfer: 0.08, fPart: 0.06, vc: 110 } }
       ]
     },
@@ -120,11 +122,12 @@
       name: 'Dişli Çubuk (Uzun)',
       icon: '📏',
       stock: { type: 'solid', od: 20, partLen: 150, faceAllow: 1, chuckZ: -160, chuckJawDia: 40, material: 'steel' },
+      od: [[19.85, 0, 1], [19.85, -155]],
       ops: [
         { type: 'face', name: 'Alın', params: { ap: 0.8, finAp: 0.2, f: 0.18, vc: 180 } },
         { type: 'od_turn', name: 'Dış Kaba', params: { doRough: true, doFinish: false, ap: 2, fRough: 0.24, vcRough: 180 } },
-        { type: 'thread', name: 'M20x1.5 Uzun Diş', params: { side: 'od', std: 'MF', specName: 'M20x1.5', majorD: 20, zStart: 2, zEnd: -145, passes: 8, springPasses: 3, rpm: 800 } },
-        { type: 'partoff', name: 'Kesme', params: { partZ: -150, od: 18, bladeW: 2.5, fPart: 0.06, vc: 110 } }
+        { type: 'thread', name: 'M20x1.5 Uzun Diş', params: { side: 'od', std: 'MF', specName: 'M20x1.5', majorD: 20, zStart: 5, zEnd: -145, passes: 8, springPasses: 3, rpm: 800 } },
+        { type: 'partoff', name: 'Kesme', params: { partZ: -150, od: 19.85, bladeW: 2.5, fPart: 0.06, vc: 110 } }
       ]
     }
   };
@@ -1376,10 +1379,9 @@
       project.contours = {
         od: {
           startX: 0, startZ: 0,
-          segments: [
-            { id: PC.State.uid('s'), type: 'line', mode: 'xz', x: finalOD, z: 0, a: 0, cornerType: 'chamfer', cornerVal: 1 },
-            { id: PC.State.uid('s'), type: 'line', mode: 'xz', x: finalOD, z: -(preset.stock.partLen + 5), a: 0, cornerType: 'none', cornerVal: 0 }
-          ]
+          segments: (preset.od || [[finalOD, 0, 1], [finalOD, -(preset.stock.partLen + 5)]]).map(([x, z, c]) => ({
+            id: PC.State.uid('s'), type: 'line', mode: 'xz', x, z, a: 0, cornerType: c ? 'chamfer' : 'none', cornerVal: c || 0
+          }))
         },
         id: idSpec && idSpec.enabled
           ? {

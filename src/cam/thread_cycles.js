@@ -106,7 +106,7 @@
     const Rcyc = tp ? -sgn * slope * (lin + L) / 2 : 0, Xfin = xsAt(h) + xeOff;
     const shiftQ = sh === 'ca' && p.shift === 'q' && cy !== 'g76';
     const L2 = [
-      '(DIS CEKME ' + (od ? 'DIS' : 'IC') + ' ' + safeName(ti.name) + ' P' + fmt(P) + (N > 1 ? ' X' + N + ' AGIZ' : '') + ')',
+      '(DIS CEKME ' + (od ? 'DIS' : 'IC') + ' ' + safeName(String(ti.name).replace(/(M[\d.]+)[x×].*$/i, '$1')) + ' P' + fmt(P) + (N > 1 ? ' X' + N + ' AGIZ' : '') + ')',
       'G97 S' + Math.round(rpm) + ' ' + (left ? 'M04' : 'M03')
     ];
     const q = (j) => (shiftQ ? Math.round(360000 * j / N) : 0);
@@ -150,10 +150,13 @@
 
     const checks = [
       [Math.abs((rough.length ? rough[rough.length - 1] : 0) + fin - h) < 1e-6 || h <= fin, 'Paso derinliklerinin toplamı diş derinliğine eşit'],
-      [lin >= 3 * lead - 1e-9, 'Giriş mesafesi ≥ 3 × hatve (öneri, ' + fd(lin) + ' / ' + fd(3 * lead) + ')'],
       [dq <= h + 1e-9, 'İlk paso derinliği ≤ diş derinliği'],
       [h > 0 && h < P * 1.5, 'Diş derinliği makul (h < 1.5 × hatve)']
     ];
+    // Giriş mesafesi bir öneridir: hata değil, sarı uyarı
+    const warns = [];
+    if (lin < 3 * lead - 1e-9) warns.push('Giriş mesafesi kısa: ' + fd(lin) + ' mm, önerilen en az ' + fd(3 * lead) + ' mm (3 × hatve).');
+    info.push(...warns);
     const zm = num0(p.zmax);
     if (zm > 0) checks.push([lead * rpm <= zm, 'Z hızı sınırı içinde (' + fd(lead * rpm) + ' / ' + fd(zm) + ')']);
     if (cy === 'g76') checks.push([numOr(p.chamfer, 0) >= 0 && numOr(p.chamfer, 0) <= 99, 'Çıkış pahı r 0-99 arasında']);
@@ -166,7 +169,7 @@
         mv('rapid', z, Xa); mv('rapid', z, xsAt(c) - sgn * slope * lin); mv('feed', ze, xsAt(c) + xeOff); mv('rapid', ze, Xa); mv('rapid', z, Xa);
       });
     }
-    return { lines: L2, info, checks, hints, moves };
+    return { lines: L2, info, checks, hints, moves, warns };
 
     function chipTurn() {
       const CT = PC.ChipThread;

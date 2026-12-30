@@ -13,6 +13,28 @@
     cmz: ['', '', '', '']
   };
 
+  // G112 bloğunda modal tekrarlar yazılmaz (G01 ve değişmeyen X/C). Telafi ve yay satırlarına dokunulmaz.
+  function shortPolar(lines) {
+    let on = false, g = '', X = null, C = null;
+    return lines.map((line) => {
+      if (/^G112\b/.test(line)) { on = true; g = ''; X = C = null; return line; }
+      if (/^G113\b/.test(line)) on = false;
+      if (!on) return line;
+      let out = line;
+      const code = (line.match(/\bG0?([0-3])\b/) || [])[1];
+      const x = (line.match(/\bX(-?[\d.]+)/) || [])[1], c = (line.match(/\bC(-?[\d.]+)/) || [])[1];
+      if (/^G0?1 /.test(line)) {
+        if (g === '1') out = out.replace(/^G0?1 /, '');
+        if (x !== undefined && X !== null && Number(x) === X) out = out.replace(/\bX-?[\d.]+ ?/, '');
+        if (c !== undefined && C !== null && Number(c) === C) out = out.replace(/\bC-?[\d.]+ ?/, '');
+      }
+      if (code !== undefined) g = code;
+      if (x !== undefined) X = Number(x);
+      if (c !== undefined) C = Number(c);
+      return out.trim();
+    }).filter((l, n) => l !== '' || lines[n] === '');
+  }
+
   function calcPolygon(p) {
     const M = PC.Math;
     const PI = M.PI;
@@ -217,7 +239,7 @@
     ];
 
     return {
-      lines: L,
+      lines: shortPolar(L),
       checks: ch,
       summary,
       autoRaw: auto,

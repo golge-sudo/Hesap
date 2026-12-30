@@ -330,6 +330,7 @@
       d += `M${to([0, g.r0, g.z0])}L${to([0, g.r1, g.z1])}`; rMax = Math.max(rMax, g.r0, g.r1);
     });
     const tip = to([0, rMax || 25, 2]);
+    canvas._to = to;
     const a = [34, H - 30], unit = (v) => { const p = to(v), q = to([0, 0, 0]), dx = p[0] - q[0], dy = p[1] - q[1], n = Math.hypot(dx, dy) || 1; return [a[0] + (34 * dx) / n, a[1] + (34 * dy) / n]; };
     const x = unit([0, 10, 0]), z = unit([0, 0, 10]);
     o.innerHTML = `<path d="${d}" fill="none" stroke="#2b8cff" stroke-width="1.4"/>` +

@@ -36,12 +36,72 @@
       bot.innerHTML = (q ? `<div class="pc-box"><h4>Kesme parametreleri</h4><div class="pc-two">${col('Kaba tornalama', [['Vc', q.vcRough + ' m/dak'], ['F', q.fRough + ' mm/dev'], ['Paso', q.ap + ' mm']])}${col('Finiş tornalama', [['Vc', q.vcFinish + ' m/dak'], ['F', q.fFinish + ' mm/dev'], ['Pay', 'X' + q.uFin + ' Z' + q.wFin]])}</div></div>` : '')
         + `<div class="pc-btns"><button type="button" class="btn-sec" data-pc="play">${icon('M7 4l13 8-13 8z')}Simülasyonu başlat</button><button type="button" data-pc="gcode">${icon('M6 3h9l4 4v14H6zM9 12h7M9 16h7')}G-kod oluştur</button></div>`;
     }
+    // Geniş ekran (teknik panel): başlıkta proje bilgisi, ana geçiş ve proje düğmeleri
+    const info = el('div', 'pc-info'), tools = el('div', 'pc-tools');
+    $('top-menu-btn').parentElement.insertBefore(info, moon);
+    [['Kaydet', () => $('proj-export').click()], ['Yükle', () => $('proj-import-btn').click()], ['Şablon', () => key('Şablon')], ['Post', () => key('Post')]].forEach(([t, fn]) => {
+      const b = el('button', 'btn-sec', t); b.type = 'button'; b.onclick = fn; tools.append(b);
+    });
+    moon.before(tools);
+    const wide = window.matchMedia('(min-width:768px)'), modeHome = document.createComment('mod');
+    mode.before(modeHome);
+    const place = () => { if (wide.matches) info.after(mode); else modeHome.after(mode); };
+    wide.addEventListener('change', place); place();
+    function panel() {
+      const S = window.PocketCAM.State, p = (S.loadFromStorage && S.loadFromStorage()) || S.createDefaultPreset();
+      const sec = (document.querySelector('.gcode-card')?.textContent.match(/~\s*(\d+)\s*sn/) || [])[1];
+      const od = Math.max(...p.contours.od.segments.map((g) => Number(g.x) || 0));
+      info.innerHTML = [['Proje', p.name || p.programName || 'O0001'], ['Stok', `Ø${p.stock.od} × ${p.stock.partLen}`], ['Dış çap', `Ø${od}`], ['İşlem süresi', sec ? `${Math.floor(sec / 60)} dk ${sec % 60} sn` : '—']]
+        .map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join('');
+      const sub = { stock: `Ø${p.stock.od} × ${p.stock.partLen} mm`, contour: `${p.contours.od.segments.length} eleman`, tree: `${p.operations.length} işlem`, gcode: sec ? 'Hazır' : '' };
+      nav.querySelectorAll('button').forEach((b) => {
+        let m = b.querySelector('small'); if (!m) { m = document.createElement('small'); b.append(m); }
+        m.textContent = sub[b.dataset.v] || '';
+      });
+    }
+    let timer; const refresh = () => { clearTimeout(timer); timer = setTimeout(panel, 400); };
+    ['input', 'change', 'click'].forEach((t) => document.addEventListener(t, refresh));
+    panel();
+
+    // Simülasyon ilerledikçe 3D'deki kesici uç da yol üzerinde yürür
+    const status = $('sim-line');
+    if (status) new MutationObserver(() => {
+      const c = $('sim-canvas-3d'), m = status.textContent.match(/X(-?[\d.]+) Z(-?[\d.]+)\s*$/);
+      const t = c && c._ov && c._ov.querySelector('g[transform]');
+      if (m && t && c._to) { const [x, y] = c._to([0, m[1] / 2, +m[2]]); t.setAttribute("transform", `translate(${Math.min(Math.max(x, 2), c.clientWidth - 46)},${Math.min(Math.max(y, 54), c.clientHeight - 4)})`); }
+    }).observe(status, { childList: true, characterData: true, subtree: true });
+
+    // Hızlı Araçlar: açılır liste yerine ikonlu kartlar (aynı seçim kutusunu sürer)
+    const sel = $('op'), grid = el('div', 'pc-tiles');
+    const art = { pol: 'M7 4h10l5 8-5 8H7l-5-8z', kn: 'M3 7h6v9h6V7h6', af: 'M17 4v16M3 12h11l-4-4m4 4l-4 4', ks: 'M4 6h16v5H4zM12 11v10m-3-3l3 3 3-3',
+      bk: 'M3 16h7l3 3h5V5', dr: 'M3 9h11l6 3-6 3H3z', tp: 'M3 8h18M3 16h18M6 8l3 8 3-8 3 8 3-8', fl: 'M6 5h12q6 7 0 14H6Q0 12 6 5', ch: 'M3 19h8l8-10h2', ds: 'M3 14l3-6 3 8 3-8 3 8 3-8 3 6', tt: 'M4 12h16M8 7v10M12 7v10M16 7v10' };
+    [...sel.options].filter((o) => o.value).forEach((o) => {
+      const b = el('button', 'btn-sec', icon(art[o.value] || 'M4 4h16v16H4z') + `<span>${esc(o.textContent)}</span>`); b.type = 'button'; b.dataset.op = o.value;
+      b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+      grid.append(b);
+    });
+    sel.after(grid);
+    const lit = () => [...grid.children].forEach((b) => b.classList.toggle('on', b.dataset.op === sel.value));
+    sel.addEventListener('change', lit);
+
+    // Kart başlıklarına ikon; G-kod adımında program en üstte
+    const heads = { 'step-stock': 'M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'step-contour': 'M4 19v-7h6V6h10', 'step-tree': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1', 'step-gcode': 'M8 6l-5 6 5 6M16 6l5 6-5 6' };
+    const deco = () => {
+      Object.entries(heads).forEach(([id, d]) => $(id).querySelectorAll('h2,h3').forEach((h) => { if (!h.querySelector('svg')) h.insertAdjacentHTML('afterbegin', icon(d)); }));
+      lit();
+    };
+    document.addEventListener('click', () => setTimeout(deco, 0)); deco();
+    nav.addEventListener('click', () => setTimeout(() => {
+      document.body.classList.toggle('pc-code', nav.querySelector('[data-v="gcode"]').getAttribute('aria-selected') === 'true');
+      window.dispatchEvent(new Event('resize'));
+    }, 0));
+
     function home(on) {
       sheet.classList.remove('on');
       document.body.classList.toggle('pc-home', on);
       if (on) { summary(); $('view-3d-btn').click(); }
       mark(on ? 0 : -1);
-      if (on) nav.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', i === 0));
+      if (on && window.innerWidth < 768) nav.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', i === 0));
       window.dispatchEvent(new Event('resize'));
     }
     const go = (v) => { home(false); nav.querySelector(`[data-v="${v}"]`).click(); };
@@ -56,7 +116,7 @@
       const b = el('button', '', icon(d) + t); b.type = 'button'; bar.append(b);
       b.onclick = () => {
         if (i === 0) { $('mode-cam').click(); home(true); return; }
-        sheet.innerHTML = ''; sheet.classList.add('on'); mark(i);
+        sheet.innerHTML = `<h4>${bar.children[i].textContent}</h4>`; sheet.classList.add('on'); mark(i);
         menus[i].forEach(([label, fn]) => { const m = el('button', 'btn-sec', label); m.type = 'button'; m.onclick = () => { sheet.classList.remove('on'); fn(); }; sheet.append(m); });
       };
     });

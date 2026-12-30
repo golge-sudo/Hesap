@@ -582,16 +582,20 @@
             topD: od, bladeW: 3.0, peck: 1.5, dwellMs: 250, cTop: 0.3, f: mat.groove.f, vc: mat.groove.vc, clear: 2
           }
         };
-      case 'thread':
+      case 'thread': {
+        const front = Number(project?.contours?.od?.segments?.[0]?.x) || 0;
+        const hit = front > 0 && PC.ThreadCycles ? PC.ThreadCycles.threadInfo('M', 'M' + front) : null;
+        const size = hit && hit.P ? front : 20;
         return {
           id, type: 'thread', name: 'Diş Çekme', enabled: true, toolId: 't5',
           params: {
-            side: 'od', std: 'M', specName: 'M20', customPitch: '', majorD: 20,
-            zStart: 8, zEnd: -18, passes: 6, springPasses: 2, minCut: 0.08, finishCut: 0.04,
+            side: 'od', std: 'M', specName: 'M' + size, customPitch: '', majorD: size,
+            zStart: hit && hit.P ? Math.max(8, Math.ceil(3 * hit.P)) : 8, zEnd: -18, passes: 6, springPasses: 2, minCut: 0.08, finishCut: 0.04,
             firstCut: 0.35, angle: 60, chamferPull: 1.0, rpm: 900, clear: 3,
             insert: 'std', noseR: 0, chipBreak: 'none', chipOutput: 'code', idRet: 1, barD: 0, barF: 0, barL: 0, chipLast: 'yes', chipExtra: 0, apTable: ''
           }
         };
+      }
       case 'drill':
         return {
           id, type: 'drill', name: 'Delik Delme', enabled: true, toolId: 't6',
