@@ -293,12 +293,12 @@
   const VS = 'attribute vec3 p,n,c;uniform mat3 m;uniform vec3 s;uniform vec2 o;uniform float zm,dz;varying vec3 vn,vc;' +
     'void main(){vec3 q=m*(p-vec3(0.,0.,zm));vn=m*n;vc=c;gl_Position=vec4(q.x*s.x+o.x,q.y*s.y+o.y,-q.z*dz,1.);}';
   const FS = 'precision mediump float;varying vec3 vn,vc;uniform float al;void main(){vec3 n=normalize(vn);if(!gl_FrontFacing)n=n;' +
-    'vec3 l=normalize(vec3(-.45,.65,.62));float d=abs(dot(n,l));float f=max(dot(n,normalize(vec3(.6,-.2,.5))),0.);' +
-    'float sp=pow(max(dot(reflect(-l,n),vec3(0.,0.,1.)),0.),28.);gl_FragColor=vec4(vc*(.26+.66*d+.16*f)+vec3(.28*sp),al);}';
+    'vec3 l=normalize(vec3(-.45,.65,.62));float d=abs(dot(n,l));float g=dot(vc,vec3(.3,.5,.2));vec3 st=vec3(.66,.69,.74)*(.82+.36*g);float band=pow(1.-abs(n.y-.42),9.)+.5*pow(1.-abs(n.y+.55),12.);float f=max(dot(n,normalize(vec3(.6,-.2,.5))),0.);' +
+    'float sp=pow(max(dot(reflect(-l,n),vec3(0.,0.,1.)),0.),28.);gl_FragColor=vec4(st*(.16+.62*d+.14*f)+vec3(.30*band+.35*sp),al);}';
 
   function setup(canvas) {
     if (canvas._gl !== undefined) return canvas._gl;
-    const o = { antialias: true, alpha: false, preserveDrawingBuffer: true };
+    const o = { antialias: true, alpha: true, preserveDrawingBuffer: true };
     const gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o);
     if (!gl || !gl.getExtension('OES_element_index_uint')) return (canvas._gl = null);
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -312,6 +312,30 @@
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
     canvas.addEventListener('webglcontextrestored', () => { canvas._gl = undefined; });
     return (canvas._gl = ctx);
+  }
+
+  // Takım yolu (dış tornalama kesme hareketleri), kesici uç ve torna eksenleri
+  function overlay(canvas, compiled, to) {
+    let o = canvas._ov;
+    if (!o) {
+      o = canvas._ov = root.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      o.setAttribute('class', 'pc-ov'); canvas.after(o);
+    }
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    o.style.cssText = `position:absolute;pointer-events:none;left:${canvas.offsetLeft + canvas.clientLeft}px;top:${canvas.offsetTop + canvas.clientTop}px;width:${W}px;height:${H}px`;
+    o.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const segs = PC.Toolpath ? PC.Toolpath.buildTimeline(compiled).segments : [];
+    let d = '', rMax = 0;
+    segs.filter((g) => g.opType === 'od_turn' && g.cut).forEach((g) => {
+      d += `M${to([0, g.r0, g.z0])}L${to([0, g.r1, g.z1])}`; rMax = Math.max(rMax, g.r0, g.r1);
+    });
+    const tip = to([0, rMax || 25, 2]);
+    const a = [34, H - 30], unit = (v) => { const p = to(v), q = to([0, 0, 0]), dx = p[0] - q[0], dy = p[1] - q[1], n = Math.hypot(dx, dy) || 1; return [a[0] + (34 * dx) / n, a[1] + (34 * dy) / n]; };
+    const x = unit([0, 10, 0]), z = unit([0, 0, 10]);
+    o.innerHTML = `<path d="${d}" fill="none" stroke="#2b8cff" stroke-width="1.4"/>` +
+      `<g transform="translate(${tip})"><path d="M11 -27L27 -52L44 -41L28 -16Z" fill="#59636f"/><path d="M0 0L4 -21L23 -30L19 -9Z" fill="#f2b62c"/><circle cx="11.5" cy="-15" r="2.6" fill="#5c4308"/></g>` +
+      `<path d="M${a}L${x}" stroke="#ff5a52" stroke-width="3"/><path d="M${a}L${z}" stroke="#3f9bff" stroke-width="3"/>` +
+      `<g font-size="12" font-weight="700"><text x="${x[0] - 4}" y="${x[1] - 4}" fill="#ff5a52">X</text><text x="${z[0] + 3}" y="${z[1] + 6}" fill="#3f9bff">Z</text></g>`;
   }
 
   function renderGL(canvas, project, compiled, view) {
@@ -335,7 +359,7 @@
     const doc = root.document;
     const dark = doc && (doc.documentElement.dataset.theme === 'dark' || (!doc.documentElement.dataset.theme && root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches));
     gl.viewport(0, 0, W, H);
-    gl.clearColor(...(dark ? [0.05, 0.08, 0.10, 1] : [0.95, 0.97, 0.98, 1]));
+    gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!c.mesh) return true;
@@ -357,6 +381,11 @@
     if (view.glass) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     else { gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); }
     gl.drawElements(gl.TRIANGLES, c.mesh.ind.length, gl.UNSIGNED_INT, 0);
+    overlay(canvas, compiled, (v) => {
+      const q = rot([v[0], v[1], v[2] - c.mesh.zMid]);
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+      return [+(cw / 2 + (q[0] * k) / dpr + (view.panX || 0)).toFixed(1), +(ch / 2 - (q[1] * k) / dpr + (view.panY || 0)).toFixed(1)];
+    });
     return true;
   }
 
