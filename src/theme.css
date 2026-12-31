@@ -87,3 +87,10 @@ h2>svg,h3>svg{width:18px;height:18px;color:var(--acc);vertical-align:-3px;margin
 input[data-enhanced]~button{color:var(--ink)}
 @media(min-width:768px) and (max-width:999px){input[data-enhanced]~button{width:24px!important}input[data-enhanced]~button:last-child{right:2px!important}input[data-enhanced]~button:not(:last-child){right:28px!important}input[data-enhanced]{padding-right:54px!important}}
 :root[data-theme="light"] #topbar [class*=pill],:root[data-theme="light"] #top-metrics *{background:#e3f6ea;color:#146c3a!important}
+.pc-groups{display:grid;gap:14px;margin-top:8px}.pc-groups .pc-tiles{margin-top:6px}
+.pc-torna{--m:#2b8cff}.pc-canli{--m:#f59e0b}.pc-ikisi{--m:#a78bfa}.pc-hesap{--m:#8b98a9}
+.pc-mhead,.pc-badge{display:flex;align-items:center;gap:8px;border-left:4px solid var(--m);padding:4px 0 4px 8px}
+.pc-mhead svg,.pc-badge svg{width:20px;height:20px;color:var(--m);flex:none}.pc-mhead small,.pc-badge small{color:var(--mut);font-size:12px}
+.pc-group .pc-tiles button{border-top:3px solid var(--m)}
+.pc-badge{display:none}.pc-badge[class*=" pc-"]{display:flex;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--card);margin-top:12px;padding:8px;border-radius:8px}
+#legacy-view .pc-mhead>svg,#legacy-view .pc-badge>svg{width:20px!important;height:20px!important;flex:0 0 20px;margin:0}#legacy-view .pc-mhead b,#legacy-view .pc-badge b{white-space:nowrap;font-size:13px}#legacy-view .pc-mhead,#legacy-view .pc-badge{flex-wrap:wrap}
