@@ -94,3 +94,7 @@ input[data-enhanced]~button{color:var(--ink)}
 .pc-group .pc-tiles button{border-top:3px solid var(--m)}
 .pc-badge{display:none}.pc-badge[class*=" pc-"]{display:flex;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--card);margin-top:12px;padding:8px;border-radius:8px}
 #legacy-view .pc-mhead>svg,#legacy-view .pc-badge>svg{width:20px!important;height:20px!important;flex:0 0 20px;margin:0}#legacy-view .pc-mhead b,#legacy-view .pc-badge b{white-space:nowrap;font-size:13px}#legacy-view .pc-mhead,#legacy-view .pc-badge{flex-wrap:wrap}
+#legacy-view label.pc-dim{display:grid;grid-template-columns:minmax(0,1fr) 76px;column-gap:8px;align-items:end}
+#legacy-view label.pc-dim>*{grid-column:1}
+#legacy-view label.pc-dim>.pc-dimsvg{grid-column:2;grid-row:1/span 2;width:76px!important;height:52px!important;align-self:end;color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px;margin:0}
+#legacy-view label.pc-dim{grid-column:1/-1}
