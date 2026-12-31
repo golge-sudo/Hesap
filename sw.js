@@ -1,7 +1,7 @@
 /* PocketCAM service worker: uygulama kabuğunu önbelleğe alır, çevrimdışı çalıştırır.
-   889e1b0261 build.py tarafından her derlemede içerik özetiyle değiştirilir; böylece
+   __BUILD_ID__ build.py tarafından her derlemede içerik özetiyle değiştirilir; böylece
    dosya değişince tarayıcı yeni sürümü algılar. Güncelleme kullanıcı onayıyla uygulanır. */
-const BUILD = '889e1b0261';
+const BUILD = '__BUILD_ID__';
 const CACHE = 'pocketcam-' + BUILD;
 // Uygulama tek dosya: bunlar olmadan çevrimdışı çalışmaz, kurulum başarısız sayılır
 const SHELL = ['./', './index.html'];
