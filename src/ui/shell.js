@@ -213,7 +213,7 @@
     const menus = {
       1: [['Projeyi kaydet (indir)', () => $('proj-export').click()], ['Proje yükle', () => $('proj-import-btn').click()]],
       2: [['Koyu / açık tema', () => $('theme-btn').click()], ['Şablon', () => key('Şablon')], ['Tezgah postu', () => key('Post')]],
-      3: [['PocketCAM: torna CAM ve G-kod. Programı tezgahta denemeden önce kontrol edin.', () => {}]]
+      3: [['Tanıtımı göster', () => tour()], ['PocketCAM: torna CAM ve G-kod. Programı tezgahta denemeden önce kontrol edin.', () => {}]]
     };
     [['Ana sayfa', 'M4 11l8-7 8 7v9H4z'], ['Projeler', 'M3 6h7l2 2h9v11H3z'], ['Ayarlar', 'M4 7h16M4 17h16M9 4v6M15 14v6'], ['Hakkında', 'M12 3a9 9 0 100 18 9 9 0 000-18M12 11v6M12 7v1']].forEach(([t, d], i) => {
       const b = el('button', '', icon(d) + t); b.type = 'button'; bar.append(b);
@@ -230,6 +230,72 @@
     nav.addEventListener('click', (e) => { if (e.isTrusted) home(false); });
     mode.addEventListener('click', (e) => { if (e.isTrusted) home(false); });
     home(true);
+
+    // Tanıtım turu: ilk açılışta bir kez; Hakkında menüsünden yeniden açılır
+    const SEEN = 'pocketcam-tour';
+    let installEvent = null;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
+    const installed = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const phone = (top, inner) => `<svg viewBox="0 0 90 150" class="pc-phone"><rect x="4" y="2" width="82" height="146" rx="12" fill="none" stroke="currentColor" stroke-width="2"/>${top}${inner}</svg>`;
+    const O = 'fill="none" stroke="#f59e0b" stroke-width="2.5"';
+    const pic = (n, svg, text) => `<figure>${svg}<figcaption><b>${n}</b> ${text}</figcaption></figure>`;
+    const sheetSvg = (label) => phone('', `<rect x="10" y="70" width="70" height="70" rx="8" fill="none" stroke="currentColor"/><path d="M18 84H60M18 124H60" stroke="currentColor" opacity=".4"/><rect x="14" y="94" width="62" height="20" rx="5" ${O}/><text x="45" y="107" font-size="${label.length > 10 ? 6.5 : 9}" text-anchor="middle" fill="currentColor">${label}</text>`);
+    const guides = {
+      ios: pic(1, phone('', `<path d="M10 128H80" stroke="currentColor" opacity=".4"/><circle cx="68" cy="138" r="8" ${O}/><text x="68" y="141" font-size="11" text-anchor="middle" fill="currentColor">⋯</text>`), 'Safari’de <b>⋯</b>, sonra <b>Paylaş</b> (düğme görünüyorsa doğrudan Paylaş)')
+        + pic(2, sheetSvg('Ana Ekrana Ekle'), 'Listeyi kaydırıp <b>Ana Ekrana Ekle</b>')
+        + pic(3, phone(`<rect x="52" y="10" width="28" height="14" rx="5" ${O}/><text x="66" y="20" font-size="8" text-anchor="middle" fill="currentColor">Ekle</text>`, '<rect x="30" y="50" width="30" height="30" rx="7" fill="#1877f2"/>'), '<b>Ekle</b>ye dokun'),
+      android: pic(1, phone(`<circle cx="72" cy="17" r="8" ${O}/><text x="72" y="21" font-size="13" text-anchor="middle" fill="currentColor">⋮</text>`, '<path d="M10 30H80" stroke="currentColor" opacity=".4"/>'), 'Chrome’da sağ üstteki <b>⋮</b>')
+        + pic(2, sheetSvg('Ana ekrana ekle'), '<b>Ana ekrana ekle</b> (yeni sürümde <b>Yükle ve kısayol oluştur</b>)')
+        + pic(3, phone('', `<rect x="14" y="62" width="62" height="42" rx="8" fill="none" stroke="currentColor"/><rect x="42" y="84" width="28" height="14" rx="5" ${O}/><text x="56" y="94" font-size="8" text-anchor="middle" fill="currentColor">Yükle</text>`), '<b>Yükle</b>ye dokun')
+    };
+    const STEPS = [
+      { install: true, title: 'Ana ekrana ekle', text: 'Uygulama gibi tam ekran açılır.' },
+      { title: 'İki çalışma şekli', text: 'CAM: parçanın tüm programı. Hızlı Araçlar: tek işlem hesabı.', go: () => home(true), at: '.pc-mode' },
+      { title: 'Adımlar', text: 'Stok ve takım, kontur, süreç ağacı, G-kod sırasıyla ilerlenir.', go: () => home(true), at: '#step-nav' },
+      { title: 'Parça görünümü', text: 'Sürükleyip döndür, iki parmakla yakınlaştır. Sarı uç takımı, mavi çizgi takım yolunu temsil eder.', go: () => home(true), at: '.sim-wrap' },
+      { title: 'Mod renkleri', text: 'Mavi: torna (iş mili döner). Turuncu: döner takım (C ekseni). Mor: girişe göre.', go: () => { home(false); $('mode-legacy').click(); }, at: '.pc-group.pc-torna' },
+      { title: 'Alan çizimleri', text: 'Her ölçü alanının yanındaki çizimde sarı yer, girdiğin ölçüdür.', art: '<svg viewBox="0 0 72 48" class="pc-demo">' + SIDE + Y('M60 10V38m-4-22l4-6 4 6m-8 16l4 6 4-6') + '</svg>' },
+      { title: 'G-kod', text: 'Tezgahta çalıştırmadan önce programı oku, grafikte izle, ilk parçayı tek blok dene.', go: () => { $('mode-cam').click(); go('gcode'); }, at: '.gcode-card' }
+    ];
+    function tour() {
+      if (document.querySelector('.pc-tour')) return;
+      const list = STEPS.filter((st) => !(st.install && installed()));
+      const veil = el('div', 'pc-tour'), hole = el('div', 'pc-hole'), box = el('div', 'pc-bubble');
+      box.setAttribute('role', 'dialog'); veil.append(hole, box); document.body.append(veil);
+      let n = 0, os = /android/i.test(navigator.userAgent) ? 'android' : 'ios';
+      const end = () => { veil.remove(); try { localStorage.setItem(SEEN, '1'); } catch (e) { /* gizli mod */ } $('mode-cam').click(); home(true); window.scrollTo(0, 0); };
+      function show() {
+        const st = list[n]; sheet.classList.remove('on');
+        if (st.go) st.go();
+        const body = st.install
+          ? `<div class="pc-os"><button type="button" data-os="ios">iPhone / iPad</button><button type="button" data-os="android">Android</button></div><div class="pc-figs">${guides[os]}</div>${os === 'android' && installEvent ? '<button type="button" data-t="install">Şimdi yükle</button>' : ''}`
+          : (st.art || '');
+        box.innerHTML = `<small>${n + 1} / ${list.length}</small><h3>${st.title}</h3><p>${st.text}</p>${body}<div class="pc-act"><button type="button" class="btn-sec" data-t="skip">Geç</button><button type="button" data-t="next">${n === list.length - 1 ? 'Bitir' : 'İleri'}</button></div>`;
+        box.querySelectorAll('[data-os]').forEach((b) => b.classList.toggle('on', b.dataset.os === os));
+        setTimeout(() => {
+          const t = st.at && document.querySelector(st.at);
+          hole.style.display = t ? 'block' : 'none'; veil.classList.toggle('dim', !t); box.classList.remove('top');
+          if (!t) return;
+          t.scrollIntoView({ block: 'start' }); window.scrollBy(0, -12);
+          const r = t.getBoundingClientRect(), h = Math.min(r.height, window.innerHeight * 0.45);
+          hole.style.cssText = `display:block;left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${h + 8}px`;
+          box.classList.toggle('top', r.top + h > window.innerHeight - box.offsetHeight - 24);
+        }, 250);
+      }
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        e.stopPropagation();
+        if (b.dataset.os) { os = b.dataset.os; show(); }
+        else if (b.dataset.t === 'install') { installEvent.prompt(); installEvent = null; }
+        else if (b.dataset.t === 'skip' || n === list.length - 1) end();
+        else { n += 1; show(); }
+      });
+      show();
+    }
+    let seen; try { seen = localStorage.getItem(SEEN); } catch (e) { seen = '1'; }
+    // Otomatik testlerde (webdriver) tur kendiliğinden açılmaz
+    if (!seen && (!navigator.webdriver || window.PC_TOUR)) setTimeout(tour, 600);
+
   }
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
