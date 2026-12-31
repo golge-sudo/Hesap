@@ -75,14 +75,46 @@
     const sel = $('op'), grid = el('div', 'pc-tiles');
     const art = { pol: 'M7 4h10l5 8-5 8H7l-5-8z', kn: 'M3 7h6v9h6V7h6', af: 'M17 4v16M3 12h11l-4-4m4 4l-4 4', ks: 'M4 6h16v5H4zM12 11v10m-3-3l3 3 3-3',
       bk: 'M3 16h7l3 3h5V5', dr: 'M3 9h11l6 3-6 3H3z', tp: 'M3 8h18M3 16h18M6 8l3 8 3-8 3 8 3-8', fl: 'M6 5h12q6 7 0 14H6Q0 12 6 5', ch: 'M3 19h8l8-10h2', ds: 'M3 14l3-6 3 8 3-8 3 8 3-8 3 6', tt: 'M4 12h16M8 7v10M12 7v10M16 7v10' };
-    [...sel.options].filter((o) => o.value).forEach((o) => {
-      const b = el('button', 'btn-sec', icon(art[o.value] || 'M4 4h16v16H4z') + `<span>${esc(o.textContent)}</span>`); b.type = 'button'; b.dataset.op = o.value;
-      b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); };
-      grid.append(b);
+    // Mod grupları: yazı asıl bilgi, simge ve renk yardımcı
+    const MODES = {
+      torna: ['TORNA', 'iş mili döner', 'M12 4a8 8 0 108 8M20 5v5h-5', ['af', 'kn', 'ks', 'bk', 'ch', 'ds', 'tt']],
+      canli: ['DÖNER TAKIM', 'C ekseni', 'M9 3h6v6l-3 4-3-4zM12 13v8M7 19h10', ['pol', 'fl']],
+      ikisi: ['TORNA veya DÖNER TAKIM', 'girişe göre', 'M4 8h14l-3-3M20 16H6l3 3', ['dr', 'tp']],
+      hesap: ['HESAP', 'ölçü ve tablo', 'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1', ['tn', 'ht']]
+    };
+    const modeOf = (v) => Object.keys(MODES).find((k) => MODES[k][3].includes(v)) || 'hesap';
+    const tag = (k, extra) => `${icon(MODES[k][2])}<b>${MODES[k][0]}</b><small>${extra || MODES[k][1]}</small>`;
+    const tiles = [];
+    Object.keys(MODES).forEach((k) => {
+      const list = [...sel.options].filter((o) => o.value && modeOf(o.value) === k);
+      if (!list.length) return;
+      const box = el('div', 'pc-group pc-' + k), g = el('div', 'pc-tiles');
+      box.append(el('div', 'pc-mhead', tag(k)), g); grid.append(box);
+      list.forEach((o) => {
+        const b = el('button', 'btn-sec', icon(art[o.value] || 'M4 4h16v16H4z') + `<span>${esc(o.textContent)}</span>`); b.type = 'button'; b.dataset.op = o.value;
+        b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+        g.append(b); tiles.push(b);
+      });
     });
-    sel.after(grid);
-    const lit = () => [...grid.children].forEach((b) => b.classList.toggle('on', b.dataset.op === sel.value));
-    sel.addEventListener('change', lit);
+    grid.className = 'pc-groups';
+    const badge = el('div', 'pc-badge');
+    sel.after(grid); grid.after(badge);
+    // Delme ve kılavuzda mod girilen değere bağlıdır: alın + PCD 0 = torna, aksi döner takım
+    const current = () => {
+      const v = sel.value; if (!v) return null;
+      if (v !== 'dr' && v !== 'tp') return [modeOf(v)];
+      const dir = $('qd').value, pcd = $('qp').value.trim();
+      if (dir === 'rad') return ['canli', 'C ekseni, radyal'];
+      if (dir === 'face' && pcd !== '') return Number(pcd.replace(',', '.')) === 0 ? ['torna', 'merkez deliği (PCD 0)'] : ['canli', 'C ekseni, alından'];
+      return ['ikisi', 'delik yönünü ve PCD değerini girin'];
+    };
+    const lit = () => {
+      tiles.forEach((b) => b.classList.toggle('on', b.dataset.op === sel.value));
+      const c = current();
+      badge.className = 'pc-badge' + (c ? ' pc-' + c[0] : '');
+      badge.innerHTML = c ? tag(c[0], c[1]) : '';
+    };
+    ['input', 'change'].forEach((t) => $('legacy-view').addEventListener(t, lit));
 
     // Kart başlıklarına ikon; G-kod adımında program en üstte
     const heads = { 'step-stock': 'M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'step-contour': 'M4 19v-7h6V6h10', 'step-tree': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1', 'step-gcode': 'M8 6l-5 6 5 6M16 6l5 6-5 6' };
