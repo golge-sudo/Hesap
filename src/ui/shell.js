@@ -98,7 +98,7 @@
     });
     grid.className = 'pc-groups';
     const badge = el('div', 'pc-badge');
-    sel.after(grid); grid.after(badge);
+    sel.after(grid); $('legacy-view').prepend(badge);
     // Delme ve kılavuzda mod girilen değere bağlıdır: alın + PCD 0 = torna, aksi döner takım
     const current = () => {
       const v = sel.value; if (!v) return null;
@@ -115,6 +115,77 @@
       badge.innerHTML = c ? tag(c[0], c[1]) : '';
     };
     ['input', 'change'].forEach((t) => $('legacy-view').addEventListener(t, lit));
+
+    // Alan çizimleri: yandan görünüş (Z yatay, X çap dikey), sarı = girilen ölçü
+    const Y = (d) => `<path d="${d}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const T = (x, y, t) => `<text x="${x}" y="${y}" fill="#f59e0b" font-size="11" font-weight="700">${t}</text>`;
+    const SIDE = '<rect x="10" y="10" width="42" height="28" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 24H68" stroke="currentColor" stroke-dasharray="6 3 2 3" opacity=".6"/>';
+    const FRONT = '<circle cx="36" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="36" cy="24" r="12" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".6"/><g fill="currentColor"><circle cx="36" cy="12" r="2.5"/><circle cx="48" cy="24" r="2.5"/><circle cx="36" cy="36" r="2.5"/><circle cx="24" cy="24" r="2.5"/></g>';
+    const GROOVE = '<path d="M6 12H28V30H44V12H66" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+    const DIMS = [
+      // [etiket kalıbı, çizim(radyal mi)] : ilk eşleşen kullanılır
+      [/radyal derinlik|diş derinliği \(boş/i, () => SIDE + Y('M31 2V16m-4-5l4 5 4-5') + T(40, 9, 'X')],
+      [/kenar sayısı|yüz sayısı/i, () => Y('M28 8H44L56 24L44 40H28L16 24Z') + T(32, 28, 'N')],
+      [/anahtar ölçüsü|^\s*ölçü/i, () => '<path d="M28 8H44L56 24L44 40H28L16 24Z" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M36 8V40m-4-27l4-5 4 5m-8 22l4 5 4-5')],
+      [/c konumu/i, () => FRONT + Y('M36 24H62M36 24L52 8M52 24A16 16 0 0 0 47 13') + T(62, 18, 'C')],
+      [/takım (çapı|ø)/i, () => '<circle cx="36" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M20 24H52M20 19v10M52 19v10') + T(56, 14, 'Ø')],
+      [/küçük ø/i, () => '<path d="M10 8H34L52 18V30L34 40H10Z" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M58 18V30M54 18h8M54 30h8')],
+      [/büyük ø|parça ø/i, () => SIDE + Y('M60 10V38m-4-22l4-6 4 6m-8 16l4 6 4-6') + T(62, 48, 'Ø')],
+      [/boy/i, () => SIDE + Y('M10 44H52M10 39v9M52 39v9') + T(56, 47, 'L')],
+      [/radiusu|burun radyüsü/i, () => '<path d="M20 4V28Q20 42 34 42H60" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M20 28Q20 42 34 42') + T(30, 30, 'R')],
+      [/konik|açı(?![a-zçğıöşü])/i, () => '<path d="M8 38H60L40 12" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M46 38A14 14 0 0 1 51 26') + T(30, 34, '°')],
+      [/ağız sayısı/i, () => SIDE + Y('M16 10l8 28M28 10l8 28M40 10l8 28')],
+      [/bitiş uzatma/i, () => SIDE + Y('M10 8H2m3-3l-3 3 3 3')],
+      [/giriş mesafesi|giriş payı|yaklaşma|güvenli z/i, () => SIDE + Y('M52 24H66M52 19v10M66 19v10')],
+      [/finiş payı/i, () => SIDE + Y('M10 6H56V42H10')],
+      [/finiş tekrarı|kademe/i, () => SIDE + Y('M52 10H22M52 16H22M52 4v12')],
+      [/z son|z duvar/i, () => SIDE + Y('M22 6V42') + T(10, 14, 'Z')],
+      [/delik sayısı/i, () => FRONT + '<g fill="#f59e0b"><circle cx="36" cy="12" r="4"/><circle cx="48" cy="24" r="4"/><circle cx="36" cy="36" r="4"/><circle cx="24" cy="24" r="4"/></g>'],
+      [/başlangıç açısı/i, () => FRONT + Y('M36 24H62M36 24L52 8M52 24A16 16 0 0 0 47 13') + T(62, 18, 'C')],
+      [/delik dairesi/i, () => FRONT + Y('M36 12a12 12 0 1 0 .1 0') + T(58, 12, 'Ø')],
+      [/z yüzey|yüzey z|alın z|omuz alnı|kesme z|hedef z|başlangıç z/i, () => SIDE + Y('M52 6V42') + T(56, 14, 'Z')],
+      [/diş derinliği|derinlik/i, (r) => SIDE + (r ? Y('M31 4V22m-4-5l4 5 4-5') : Y('M62 17H32m6-4l-6 4 6 4'))],
+      [/çıkış payı/i, () => SIDE + Y('M10 18H2m3-3l-3 3 3 3') + '<path d="M52 18H10" stroke="currentColor" stroke-dasharray="3 3"/>'],
+      [/uç açısı/i, () => '<path d="M6 14H34L50 24L34 34H6" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M34 14L50 24L34 34') + T(54, 28, '°')],
+      [/matkap|ön delik/i, (r) => SIDE + (r ? Y('M26 10V24M36 10V24M26 24l5 4 5-4') : Y('M52 18H30l-5 6 5 6h22')) + T(56, 46, 'Ø')],
+      [/hatve/i, () => '<path d="M6 30l6-12 6 12 6-12 6 12 6-12 6 12 6-12 6 12" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M18 10H30M18 6v8M30 6v8') + T(34, 14, 'P')],
+      [/iç delik/i, () => SIDE + Y('M10 19H52M10 29H52') + T(56, 22, 'Ø')],
+      [/dip çap|dip ø/i, () => GROOVE + '<path d="M4 44H68" stroke="currentColor" stroke-dasharray="6 3 2 3"/>' + Y('M36 30V44m-4-5l4 5 4-5') + T(46, 42, 'Ø')],
+      [/üst çap|dış çap|ham çap|anma çapı/i, () => SIDE + Y('M60 10V38m-4-22l4-6 4 6m-8 16l4 6 4-6') + T(62, 48, 'Ø')],
+      [/kanal genişliği/i, () => GROOVE + Y('M28 40H44M28 35v10M44 35v10')],
+      [/bıçak genişliği/i, () => '<path d="M28 4h16v30H28z" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M28 42H44M28 37v10M44 37v10')],
+      [/pah açısı/i, () => '<path d="M8 12H44L60 28V42" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M44 12L60 28M50 12a8 8 0 0 1-2 5') + T(56, 14, '°')],
+      [/pah/i, () => '<path d="M8 12H44L60 28V42" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M44 12L60 28') + T(56, 16, 'C')],
+      [/uç radyüsü|radyüs/i, () => '<path d="M20 4V28Q20 42 34 42H60" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M20 28Q20 42 34 42') + T(30, 30, 'R')],
+      [/r noktası/i, () => SIDE + Y('M60 8V40') + T(64, 16, 'R')],
+      [/başlangıç mesafesi|güvenli mesafe/i, () => SIDE + Y('M52 24H66M52 19v10M66 19v10')],
+      [/paso|gagalama|(^| )ap( |$)/i, () => SIDE + Y('M52 10H22M52 16H22M52 4v12')],
+      [/merkez geçişi|kesme sonu|x konumu/i, () => SIDE + Y('M58 6V28m-4-5l4 5 4-5') + T(62, 14, 'X')],
+      [/[iİ]lerleme/i, () => SIDE + Y('M66 6H26m7-4l-7 4 7 4') + T(2, 9, 'F')],
+      [/vc|devir/i, () => SIDE + Y('M62 14a10 10 0 1 1-8 2M54 10v7h7') + T(20, 28, 'S')],
+      [/bekleme/i, () => '<circle cx="36" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="1.5"/>' + Y('M36 12V24L45 30')]
+    ];
+    const legacy = $('legacy-view');
+    const drawDims = () => {
+      const radial = $('qd') && $('qd').value === 'rad';
+      legacy.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden])').forEach((i) => {
+        const label = i.closest('label'); if (!label) return;
+        const text = [...label.childNodes].filter((n) => n.nodeType === 3 || n.tagName === 'SPAN').map((n) => n.textContent).join(' ');
+        const hit = DIMS.find(([rx]) => rx.test(text)); if (!hit) return;
+        let svg = label.querySelector(':scope > .pc-dimsvg');
+        if (!svg) {
+          if (label.querySelector('svg')) return; // formun kendi çizimi var
+          label.classList.add('pc-dim');
+          label.insertAdjacentHTML('beforeend', '<svg class="pc-dimsvg" viewBox="0 0 72 48" aria-hidden="true"></svg>');
+          svg = label.lastElementChild;
+        }
+        const html = hit[1](radial);
+        if (svg.dataset.k !== html) { svg.dataset.k = html; svg.innerHTML = html; }
+      });
+    };
+    let dimTimer; const dims = () => { clearTimeout(dimTimer); dimTimer = setTimeout(drawDims, 30); };
+    new MutationObserver(dims).observe(legacy, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    legacy.addEventListener('change', dims); dims();
 
     // Kart başlıklarına ikon; G-kod adımında program en üstte
     const heads = { 'step-stock': 'M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'step-contour': 'M4 19v-7h6V6h10', 'step-tree': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1', 'step-gcode': 'M8 6l-5 6 5 6M16 6l5 6-5 6' };
