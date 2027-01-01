@@ -196,11 +196,45 @@
   // Starting profiles for the machine names found in the SolidCAM collection.
   // These inherit controller templates and do not certify machine kinematics.
   const MODEL_PROFILES = {
-    okuma_lb25: { base: 'okuma', name: 'Okuma LB25 — kontrolcü şablonu' },
+    okuma_lb25: {
+      base: 'okuma', model: 'lb25', name: 'Okuma LB25',
+      tTool: '{T}', home: '', tOptStop: ''
+    },
     mori_cl200: { base: 'mori', name: 'Mori Seiki CL200 — kontrolcü şablonu' },
-    mori_nl2000: { base: 'mori', name: 'Mori Seiki NL2000 — kontrolcü şablonu' },
-    fanuc_0t: { base: 'fanuc', name: 'Fanuc 0T — kontrolcü şablonu' },
-    siemens_ctx: { base: 'siemens', name: 'Siemens 840D / CTX — kontrolcü şablonu' }
+    mori_nl2000: {
+      base: 'mori', model: 'nl2000', name: 'Mori Seiki NL2000',
+      tCss: 'G50 S{MAXRPM} Q500\nG96 S{VC} M03',
+      liveOn: 'M45\nM68', liveOff: 'M69\nM46',
+      tLiveSpeed: 'G97 S{RPM} M13', rigidM: 'M329',
+      home: '', tOptStop: ''
+    },
+    fanuc_0t: {
+      base: 'fanuc', model: 'fanuc_0t', name: 'Fanuc 0T',
+      toolPrep: 'M01\nN{TNUM}\nG0 X150. Z200.\nG28 U0.',
+      tTool: 'T{TPAIR}\nG0 X150. Z200.', footer: 'G0 X190. Z200.',
+      home: '', tOptStop: ''
+    },
+    siemens_ctx: {
+      base: 'siemens', model: 'ctx310', name: 'Siemens 840D / CTX310 XZC',
+      tStart: 'G40 G95', tTool: 'T{TNUM}',
+      tCss: 'G26 S{MAXRPM}\nG96 S{VC} M04', tRpm: 'G97 S{RPM} M04',
+      tLiveSpeed: 'G197 S{RPM} G94 M103', tSpinStop: 'M05',
+      home: '', header: '', footer: 'G0 X150 Z150', toolPrep: 'G0 Z150\nM05',
+      liveOn: 'M41\nM14', liveOff: 'M15\nM42',
+      polarOn: '(CTX_CART_ON)', polarPlane: '', polarOff: '(CTX_CART_OFF)'
+    },
+    haas_st30: {
+      base: 'haas', model: 'haas_st30', name: 'Haas ST30',
+      header: 'M31', footer: 'M33'
+    },
+    okuma_vtm120yb: {
+      base: 'fanuc', model: 'vtm120yb', name: 'Okuma VTM-120YB — SolidCAM biçimi',
+      tStart: 'M120\nM10 M26 M52\nM121\nG80 G40 G99',
+      tTool: 'M06\n{T}', header: 'M112', footer: 'G69\nG49\nM113',
+      home: '', tOptStop: '', liveOn: 'M121\nM64\nM68', liveOff: 'M69\nM65\nM120',
+      tLiveSpeed: 'G97 S{RPM} M13', rigidM: 'M29',
+      polarOn: 'G12.1', polarPlane: '', polarOff: 'G13.1'
+    }
   };
 
   // Template keys that are simple strings (not functions)
@@ -244,7 +278,7 @@
     const baseId = profile && profile.base && DEFAULT_TEMPLATES[profile.base] ? profile.base : 'mori';
     const base = DEFAULT_TEMPLATES[baseId];
     // ctrl.id is the controller family (mori/fanuc/siemens/...) used by compileProgram
-    const ctrl = { ...base, id: baseId, name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId,
+    const ctrl = { ...base, id: baseId, model: profile && profile.model, toolPrep: (profile && profile.toolPrep) || '', name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId,
       openOnly: !!(profile && profile.openOnly) || ['okuma', 'haas'].includes(baseId) };
 
     // Apply template overrides; an explicitly empty template means "do not emit that line"
@@ -286,7 +320,7 @@
   function getController(id) {
     if (MODEL_PROFILES[id]) {
       const p = MODEL_PROFILES[id];
-      return buildController({ ...p, openOnly: p.base === 'okuma', home: '', tOptStop: '' });
+      return buildController({ home: '', tOptStop: '', ...p, openOnly: p.base === 'okuma' });
     }
     // Check built-in first
     if (DEFAULT_TEMPLATES[id]) {
@@ -304,6 +338,12 @@
   // Fill template with variables
   function fillTpl(tpl, vars) {
     if (!tpl) return [];
+    if (vars && vars.T !== undefined && vars.TNUM === undefined) {
+      const digits = String(vars.T).replace(/\D/g, '');
+      const num = digits.length > 2 ? String(Number(digits.slice(0, 2))) : String(Number(digits));
+      const pair = num.padStart(2, '0');
+      vars = { ...vars, TNUM: num, TPAIR: pair + pair };
+    }
     return String(tpl).split(/\r?\n/).map(line => {
       return line.replace(/\{(\w+)\}/g, (m, k) => vars && vars[k] !== undefined ? vars[k] : m).trim();
     }).filter(Boolean);
@@ -353,6 +393,14 @@
   // Keep the original toolpath geometry and replace only its post syntax.
   function siemensThreadLines(input) {
     return input.map(line => /^G32\b/.test(line) ? line.replace(/^G32\b/, 'G33').replace(/\bF(-?[\d.]+)/, 'K$1') : line);
+  }
+
+  function ctxThreadLines(input, internal) {
+    return input.map(line => {
+      if (!/^G(?:32|33)\b/.test(line)) return line;
+      return line.replace(/^G(?:32|33)\b/, 'G351')
+        .replace(/\bK(-?[\d.]+)/, 'F$1') + (internal ? ' U999' : ' U-999');
+    });
   }
 
   function okumaThreadLines(input) {
@@ -439,6 +487,63 @@
     });
   }
 
+  // CTX310's XZC post uses G152 for indexing and G100/G101 for
+  // Cartesian interpolation. The C word inside the Cartesian section
+  // represents the second Cartesian coordinate in PocketCAM's geometry.
+  function ctxPolarLines(input, ctrl) {
+    let cart = false;
+    const out = [];
+    for (let line of input) {
+      if (line.trim() === ctrl.polarOn) { cart = true; continue; }
+      if (line.trim() === ctrl.polarOff) { cart = false; continue; }
+      if (cart) {
+        line = line.replace(/\bG0?([0-3])\b/g, (_, n) => 'G' + (100 + Number(n)))
+          .replace(/\bX(-?[\d.]+)/g, 'XK$1').replace(/\bC(-?[\d.]+)/g, 'YK$1');
+      } else if (/^G0?0\b/.test(line) && /\bC-?[\d.]+/.test(line)) {
+        const c = line.match(/\bC-?[\d.]+/)[0];
+        out.push('G152 ' + c);
+        line = line.replace(/\s*\bC-?[\d.]+/, '').trim();
+      } else if (/^C-?[\d.]+$/.test(line)) {
+        line = 'G152 ' + line;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function ctxDrillLines(res, p, tap, live) {
+    if (res.error || res.moves.length < 3) return [];
+    const M = PC.Math, f = M.fmtCNC;
+    const [start, bottom] = res.moves;
+    const rad = p.dir === 'rad';
+    const n = Math.max(1, Math.floor(M.parseNum(p.n, 1)));
+    const a = M.parseNum(p.a0, 0), rpm = res.rpm;
+    const pitch = tap ? (M.parseNum(p.pitch, 0) || PC.ThreadCycles.threadInfo(p.std || 'M', p.name || 'M8').P) : 0;
+    const feed = tap ? pitch * rpm : bottom.f;
+    const word = (r, z) => 'X' + f(2 * r) + ' Z' + f(z);
+    const out = [live ? 'G197 S' + rpm + ' G94 M103' : 'G97 S' + rpm + ' G94 M04'];
+    const count = live ? n : 1;
+    for (let i = 0; i < count; i++) {
+      if (live) out.push('G152 C' + f((a + 360 * i / n) % 360));
+      out.push('G00 ' + word(start.r, start.z));
+      const distance = rad ? Math.abs(bottom.r - start.r) : Math.abs(bottom.z - start.z);
+      const requested = tap ? distance : Math.min(distance, Math.max(0, M.parseNum(p.qq, 0)) || distance);
+      const step = Math.max(requested, distance / 10000);
+      const passes = distance > 0 ? Math.ceil(distance / step) : 0;
+      for (let j = 1; j <= passes; j++) {
+        const t = Math.min(1, j * step / distance);
+        out.push('G01 ' + word(start.r + (bottom.r - start.r) * t, start.z + (bottom.z - start.z) * t) + ' F' + f(feed));
+        if (j < passes) out.push('G00 ' + word(start.r, start.z));
+      }
+      if (tap) {
+        out.push(live ? 'M104' : 'M03');
+        out.push('G01 ' + word(start.r, start.z) + ' F' + f(feed));
+        if (i < count - 1) out.push(live ? 'M103' : 'M04');
+      } else out.push('G00 ' + word(start.r, start.z));
+    }
+    return out;
+  }
+
   function compileProgram(project) {
     const M = PC.Math;
     const meta = project.meta || {};
@@ -450,6 +555,14 @@
     const sim = PC.StockSim.simulateProcessStock(project);
 
     const lines = [];
+    let previousTool = null;
+    function emitTool(slot) {
+      if (previousTool !== null && previousTool !== slot) {
+        fillTpl(ctrl.toolPrep, { T: slot }).forEach(l => lines.push(l));
+      }
+      fillTpl(ctrl.tTool, { T: slot }).forEach(l => lines.push(l));
+      previousTool = slot;
+    }
     const opResults = [];
     const simOps = [];
     // Controller-specific output is selected by the resolved family, including model profiles.
@@ -517,7 +630,7 @@
         opMoves = [];
       } else if (op.type === 'face') {
         res = PC.Turning.generateFacing(op, project, snap.before, tool);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, mat.turning.roughVc), maxRpm).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         res.lines.forEach(l => lines.push(l));
@@ -533,7 +646,7 @@
         const sameTool = tool.id === finTool.id;
 
         if (res.roughLines.length) {
-          fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+          emitTool(tool.slot);
           formatSpindleSpeed(ctrl, M.parseNum(p.vcRough, mat.turning.roughVc), maxRpm).forEach(l => lines.push(l));
           if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
           res.roughLines.forEach(l => lines.push(l));
@@ -545,7 +658,7 @@
         }
         if (res.finishLines.length) {
           if (!sameTool || !res.roughLines.length) {
-            fillTpl(ctrl.tTool, { T: finTool.slot }).forEach(l => lines.push(l));
+            emitTool(finTool.slot);
             formatSpindleSpeed(ctrl, M.parseNum(p.vcFinish, mat.turning.finishVc), maxRpm).forEach(l => lines.push(l));
             if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
           } else {
@@ -562,7 +675,7 @@
       } else if (op.type === 'groove') {
         res = PC.Turning.generateGroove(op, project, snap.before, tool);
         (res.warns || []).forEach((text) => snap.alerts.push({ level: 'warn', text }));
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, mat.groove.vc), maxRpm).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         res.lines.forEach(l => lines.push(l));
@@ -574,10 +687,13 @@
         summary = res.summary;
       } else if (op.type === 'thread') {
         res = PC.Turning.generateThread(op, project, snap.before);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         fillTpl(ctrl.tRpm, { RPM: Math.round(M.parseNum(p.rpm, 900)) }).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-        (ctrl.id === 'okuma' ? okumaThreadLines(res.lines) : ctrl.id === 'siemens' ? siemensThreadLines(res.lines) : res.lines).forEach(l => lines.push(l));
+        if (ctrl.model === 'haas_st30') lines.push(M.parseNum(p.chamferPull, 1) > 0 ? 'M23' : 'M24');
+        (ctrl.model === 'ctx310' ? ctxThreadLines(res.lines, p.side === 'id') :
+          ctrl.id === 'okuma' ? okumaThreadLines(res.lines) :
+          ctrl.id === 'siemens' ? siemensThreadLines(res.lines) : res.lines).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
         fillTpl(ctrl.home, {}).forEach(l => lines.push(l));
         fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
@@ -608,10 +724,13 @@
           rigidM: p.rigidM !== undefined ? p.rigidM : ctrl.rigidM
         }, isTap);
         if (ctrl.id === 'okuma' && !res.error) res.lines = okumaDrillTapLines(res, p, isTap);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         if (needsC) fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-        if (ctrl.id === 'okuma' && res.lines.length) {
+        if (ctrl.model === 'ctx310' && res.lines.length) {
+          ctxDrillLines(res, p, isTap, needsC).forEach(l => lines.push(l));
+          fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
+        } else if (ctrl.id === 'okuma' && res.lines.length) {
           fillTpl(needsC ? ctrl.tLiveSpeed : ctrl.tRpm, { RPM: res.rpm }).forEach(l => lines.push(l));
           res.lines.forEach(l => lines.push(l));
           fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
@@ -643,7 +762,8 @@
           ? PC.LiveTools.calcPolygon({ ...p, mach: ctrl.id, on: ctrl.polarOn, pl: ctrl.polarPlane, off: ctrl.polarOff })
           : PC.LiveTools.calcFlats({ ...p, fm: ctrl.id, on: ctrl.polarOn, pl: ctrl.polarPlane, off: ctrl.polarOff });
         if (ctrl.id === 'okuma' && !res.error) res.lines = okumaPolarLines(res.lines, ctrl);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        if (ctrl.model === 'ctx310' && !res.error) res.lines = ctxPolarLines(res.lines, ctrl);
+        emitTool(tool.slot);
         fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         fillTpl(ctrl.tLiveSpeed, { RPM: Math.round(M.parseNum(p.rpm, 2500)) }).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
@@ -665,7 +785,7 @@
         if (!res.lines.length && res.error) checks.push([false, res.error]);
       } else if (op.type === 'relief') {
         res = PC.Relief.generate(op, project, tool);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, 120), maxRpm).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         res.lines.forEach(l => lines.push(l));
@@ -682,7 +802,7 @@
         summary = r.error || r.info[0];
         opMoves = [];
         if (!r.error) {
-          fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+          emitTool(tool.slot);
           if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
           if (ctrl.id === 'okuma') {
             const ti = PC.ThreadCycles.threadInfo(p.std, p.name);
@@ -701,7 +821,7 @@
         }
       } else if (op.type === 'partoff') {
         res = PC.Turning.generatePartOff(op, project, snap.before, tool);
-        fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
+        emitTool(tool.slot);
         formatSpindleSpeed(ctrl, M.parseNum(p.vc, mat.groove.vc), maxRpm).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         res.lines.forEach(l => lines.push(l));
@@ -757,7 +877,7 @@
     const bar = wrapBar(lines, { meta, ctrl, project, opResults, simOps, bodyEnd });
 
     // Kısa G-kod (Siemens hariç): satır sayısı değiştiği için operasyon aralıkları da taşınır
-    if (ctrl.id === 'okuma') {
+    if (ctrl.id === 'okuma' || ctrl.model === 'ctx310') {
       for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(/\bG98\b/g, 'G94').replace(/\bG99\b/g, 'G95');
     }
     let out = lines;
