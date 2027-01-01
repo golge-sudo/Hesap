@@ -1,24 +1,30 @@
-# Deneysel torna post profilleri
+# PocketCAM torna postları
 
-Bu güncelleme PocketCAM'e Okuma OSP-P300L/LA ve Haas torna profillerini ekler. Mevcut Mori, Fanuc, Siemens, Mitsubishi ve Doosan profilleri korunur.
+## Genel Okuma OSP
 
-Ek başlangıç profilleri Okuma LB25, Mori Seiki CL200 ve NL2000, Fanuc 0T ve Siemens 840D / CTX içindir. Model profilleri ilgili kontrolcü şablonunu kullanır. Makineye özel M kodları veya canlı takım kinematiği doğrulanmamıştır.
+PocketCAM'in kendi takım yolları için Okuma çıktı katmanı kullanılır. SolidCAM GPPL dosyalarını çalıştıran bir yorumlayıcı değildir. P300LA'ya özel makine doğrulaması bu sürümün kapsamına alınmadı.
 
-## Kapsam
+- Alın, iç/dış tornalama, kanal ve parça kesme açık hareketlerle üretilir.
+- Diş pasolarında OSP'nin G34 biçimi kullanılır. Talaş kırma hareketleri makro yerine açık satırlara açılır.
+- Merkez delme açık gagalama hareketleriyle, merkez kılavuz G77/G78 ile üretilir.
+- Canlı takım delme ve kılavuz için OSP M-tool çevrimleri, çokgen ve düz yüzeyler için G137/G136 dönüşümü kullanılır. Y hareketleri mevcut PocketCAM geometrisiyle korunur.
 
-Alın, dış ve iç tornalama açık paso olarak üretilir. G71/G70 veya G76 çevrimleri kullanılmaz. Kanal, diş, delme, kılavuz, canlı takım ve çubuk tekrar işlemleri yeni deneysel profillerde engellenir. Desteklenmeyen işlem varsa NC çıktısı boş bırakılır ve hata gösterilir.
+## Makine ayarları
 
-## Kurulum
+Okuma canlı takım işlemleri için özel post profilinde liveOn ve liveOff alanlarına makinenin doğrulanmış C ekseni ve canlı takım açma/kapatma dizilerini girin. Bu alanlar boşken uygulama NC dışa aktarmasını durdurur. tLiveSpeed, tTool, home, soğutma ve diğer M kodlarını da makineye göre doğrulayın. Taret yönü ve takım ucu/ofset biçimi makineye bağlıdır. Okuma çubuk tekrar programı için henüz makineye özel alt program tanımı yoktur ve bu durumda hata gösterilir.
 
-ZIP dosyasını açın. İçindeki src ve tests klasörlerini mevcut GitHub deposunun köküne aynı yollarla yükleyin. docs içindeki bu not isteğe bağlıdır. Depodaki diğer dosyaları koruyun. GitHub ZIP dosyasını otomatik açmaz.
+## Diğer profiller
 
-## Makinede doğrulama
+Haas, Fanuc 0T, Mori CL200/NL2000 ve Siemens 840D/CTX profilleri ilgili mevcut kontrolcü şablonuna dayanır. Model adları makinenin tüm kinematiğinin veya özel M kodlarının doğrulandığı anlamına gelmez. Mevcut PocketCAM işlemleri korunur. Siemens diş pasoları G33/K biçimini kullanır.
 
-Profiller deneysel ve tezgâhta doğrulanmamıştır. Okuma için takım alanına makinenizde doğrulanan T ve altı rakamı (uç telafisi numarası, takım numarası, ofset numarası) girin. Haas için T ve dört rakam kullanılır. Bunlar biçim kontrolleridir, takım verisinin doğruluğunu doğrulamaz.
+## Doğrulama
 
-Varsayılan başlangıç, devir sınırı, yön, soğutma ve takım çağrısı makinenizin ayarlarına göre doğrulanmalıdır. Otomatik referans dönüşü eklenmez. Güvenli takım değiştirme konumu ve makineye özel M kodları belirlenmeden çalıştırmayın. Takım burnu telafisi yönü mevcut PocketCAM varsayımını kullanır. Taret yönü farklıysa kontrol edin. Kontrolcü kılavuzu, simülasyon ve yetkin operatörün kontrollü kuru çalışması gerekir.
+Kaynaklar OSP P200L ve E100L programlama kılavuzlarıyla karşılaştırıldı. Gerçek tezgâhta doğrulama yapılmadı. Özellikle canlı takım, polar dönüşüm, takım ofsetleri, güvenli geri çekilme ve makine M kodları için tezgâh kılavuzu ve kontrollü kuru çalışma gerekir.
 
-## Test
+Testler `node tests/run_node.js` ile çalışır. Yazılım testleri tezgâh kabul testi değildir.
 
-Mevcut testler için `node tests/run_node.js`, yeni profiller için `node tests/post_profiles_test.js` çalıştırın. Testler yazılım çıktısını denetler ve tezgâh uyumluluğunu onaylamaz.
+Kaynaklar
+
+- https://www.manualslib.com/manual/1251887/Okuma-Osp-P200l.html
+- https://studylib.net/doc/27545385/okuma-osp-e100l-progmanual
 
