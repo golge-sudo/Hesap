@@ -36,10 +36,36 @@
     fanuc: { id: 'fanuc', name: 'Fanuc (0i-TF / 31i)' },
     siemens: { id: 'siemens', name: 'Siemens (828D / 840D ISO)' },
     mitsubishi: { id: 'mitsubishi', name: 'Mitsubishi (M70 / M80)' },
-    doosan: { id: 'doosan', name: 'Doosan Puma / Syntec' }
+    doosan: { id: 'doosan', name: 'Doosan Puma / Syntec' },
+    okuma: { id: 'okuma', name: 'Okuma OSP-P300L/LA — deneysel, açık paso' },
+    haas: { id: 'haas', name: 'Haas torna — deneysel, açık paso' }
   };
 
   const DEFAULT_TEMPLATES = {
+    okuma: {
+      tStart: 'G21 G18 G40 G90 G95',
+      tTool: '{T}',
+      tCss: '{MAXSPINDLE} S{MAXRPM}\nG96 S{VC} M03',
+      tRpm: 'G97 S{RPM} M03',
+      tCoolOn: '{COOLANT}', tCoolOff: 'M09', tOptStop: '',
+      tLiveSpeed: '', tSpinStop: 'M05', tEnd: 'M30', home: '',
+      header: '', footer: '', maxSpindleCode: 'G50',
+      rigidM: '', polarOn: '', polarPlane: '', polarOff: '',
+      liveOn: '', liveOff: '', liveSpin: '',
+      comment: (s) => `(${s.replace(/[()]/g, '')})`, style: 'paren'
+    },
+    haas: {
+      tStart: 'G21 G18 G40 G80 G99',
+      tTool: '{T}',
+      tCss: '{MAXSPINDLE} S{MAXRPM}\nG96 S{VC} M03',
+      tRpm: 'G97 S{RPM} M03',
+      tCoolOn: '{COOLANT}', tCoolOff: 'M09', tOptStop: '',
+      tLiveSpeed: '', tSpinStop: 'M05', tEnd: 'M30', home: '',
+      header: '', footer: '', maxSpindleCode: 'G50',
+      rigidM: '', polarOn: '', polarPlane: '', polarOff: '',
+      liveOn: '', liveOff: '', liveSpin: '',
+      comment: (s) => `(${s.replace(/[()]/g, '')})`, style: 'paren'
+    },
     mori: {
       tStart: 'G21 G40 G80 G99',
       tTool: '{T}',
@@ -167,6 +193,16 @@
     }
   };
 
+  // Starting profiles for the machine names found in the SolidCAM collection.
+  // These inherit controller templates and do not certify machine kinematics.
+  const MODEL_PROFILES = {
+    okuma_lb25: { base: 'okuma', name: 'Okuma LB25 — deneysel, yalnız X/Z' },
+    mori_cl200: { base: 'mori', name: 'Mori Seiki CL200 — deneysel, yalnız X/Z' },
+    mori_nl2000: { base: 'mori', name: 'Mori Seiki NL2000 — deneysel, yalnız X/Z' },
+    fanuc_0t: { base: 'fanuc', name: 'Fanuc 0T — deneysel, yalnız X/Z' },
+    siemens_ctx: { base: 'siemens', name: 'Siemens 840D / CTX — deneysel, yalnız X/Z' }
+  };
+
   // Template keys that are simple strings (not functions)
   const TEMPLATE_KEYS = [
     'tStart', 'tTool', 'tCss', 'tRpm', 'tCoolOn', 'tCoolOff',
@@ -208,7 +244,8 @@
     const baseId = profile && profile.base && DEFAULT_TEMPLATES[profile.base] ? profile.base : 'mori';
     const base = DEFAULT_TEMPLATES[baseId];
     // ctrl.id is the controller family (mori/fanuc/siemens/...) used by compileProgram
-    const ctrl = { ...base, id: baseId, name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId };
+    const ctrl = { ...base, id: baseId, name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId,
+      openOnly: !!(profile && profile.openOnly) || ['okuma', 'haas'].includes(baseId) };
 
     // Apply template overrides; an explicitly empty template means "do not emit that line"
     TEMPLATE_KEYS.forEach(key => {
@@ -239,11 +276,18 @@
       name: p.name,
       builtIn: false
     }));
-    return [...builtIn, ...custom];
+    const models = Object.entries(MODEL_PROFILES).map(([id, p]) => ({
+      id, name: p.name, builtIn: true
+    }));
+    return [...builtIn, ...models, ...custom];
   }
 
   // Get controller by id (built-in or custom)
   function getController(id) {
+    if (MODEL_PROFILES[id]) {
+      const p = MODEL_PROFILES[id];
+      return buildController({ ...p, openOnly: true, home: '', tOptStop: '' });
+    }
     // Check built-in first
     if (DEFAULT_TEMPLATES[id]) {
       return buildController({ ...DEFAULT_TEMPLATES[id], name: CONTROLLER_META[id]?.name || id, base: id });
@@ -318,6 +362,35 @@
     const lines = [];
     const opResults = [];
     const simOps = [];
+    // Experimental profiles deliberately support only explicit turning paths.
+    // Reject unsupported jobs as a whole so a partial program cannot be exported.
+    if (ctrl.openOnly) {
+      const enabled = (project.operations || []).filter(o => o.enabled);
+      const supported = ['face', 'od_turn', 'id_turn'];
+      const problems = [];
+      if (M.parseNum(meta.barCount, 1) > 1) problems.push('Çubuk tekrar programı desteklenmiyor.');
+      for (const op of enabled) {
+        if (!supported.includes(op.type)) problems.push('Desteklenmeyen işlem: ' + (op.name || op.type));
+        const ids = [op.toolId, op.finishToolId || op.toolId];
+        for (const id of ids) {
+          const tool = PC.StockSim.findTool(project, id);
+          const pattern = ctrl.id === 'okuma' ? /^T\d{6}$/i : /^T\d{4}$/i;
+          if (!tool || !pattern.test(String(tool.slot || ''))) {
+            problems.push(ctrl.id === 'okuma'
+              ? 'Okuma takım alanına makinenizde doğrulanan T + 6 rakamı girin (uç/takım/ofset).'
+              : 'Haas takım alanına doğrulanan T + 4 rakamı girin.');
+          }
+        }
+      }
+      if (problems.length) {
+        const message = [...new Set(problems)].join(' ');
+        return { code: '', lines: [], sim, opResults: [{
+          enabled: true, checks: [[false, message]], alerts: [], summary: message,
+          lineStart: 0, lineEnd: 0
+        }], simOps: [], bar: null, totalSec: 0 };
+      }
+      lines.push(ctrl.comment('DENEYSEL PROFIL - MAKINEDE DOGRULANMADI'));
+    }
     let nextBlockNum = 100;
     let totalSec = 0;
 
@@ -627,7 +700,7 @@
     const M = PC.Math;
     const count = Math.min(999, Math.floor(M.parseNum(meta.barCount, 1)));
     const ops = simOps.filter((o) => o.lineStart !== undefined);
-    if (!(count > 1) || ctrl.id === 'siemens' || !ops.length) return null;
+    if (!(count > 1) || ctrl.id === 'siemens' || ctrl.openOnly || !ops.length) return null;
     const start = Math.min(...opResults.map((o) => o.lineStart));
     const sub = Math.min(9999, Math.max(1, Math.floor(M.parseNum(meta.barSub, 8000))));
     const lform = (meta.barFmt || (ctrl.id === 'mitsubishi' ? 'l' : 'p')) === 'l';
