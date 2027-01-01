@@ -163,6 +163,7 @@
     }
 
     const mode = () => ($('op').value === 'tp' ? 'tp' : 'dr');
+    const isCenter = () => $('op').value === 'md';
 
     function vis() {
       const m = mode();
@@ -170,6 +171,9 @@
       document.querySelectorAll('#dt [data-m],#dt [data-d]').forEach((e) => {
         e.hidden = !((!e.dataset.m || e.dataset.m === m) && (!e.dataset.d || e.dataset.d === d));
       });
+      ['qn', 'qa', 'qp'].forEach((id) => { const lb = $(id).closest('label'); if (isCenter()) lb.hidden = true; else if (!lb.dataset.d) lb.hidden = false; });
+      if (isCenter()) $('qd').value = 'face';
+      $('s2d').hidden = isCenter() || !['dr', 'tp'].includes($('op').value);
     }
 
     function calcD() {
@@ -180,8 +184,8 @@
         dir: $('qd').value,
         std: $('qS').value,
         name: $('qM').value,
-        n: $('qn').value,
-        a0: $('qa').value,
+        n: isCenter() ? 1 : $('qn').value,
+        a0: isCenter() ? 0 : $('qa').value,
         dep: $('qdep').value,
         bt: $('qbt').value,
         cs: $('qcs').value,
@@ -194,7 +198,7 @@
         drillOverride: $('qdr').value,
         fz: $('qfz').value,
         ta: $('qta').value,
-        pcd: $('qp').value,
+        pcd: isCenter() ? 0 : $('qp').value,
         z0: $('qz0').value,
         partD: $('qo').value,
         zPos: $('qz').value,
@@ -206,6 +210,10 @@
         loff: $('qloff').value
       }, isTap);
 
+      if (!res.error && !isCenter() && $('qd').value === 'face' && Number(String($('qp').value).replace(',', '.')) === 0) {
+        res.error = isTap ? 'X0 döner takım işi değil: torna grubundaki "Kılavuz (torna, merkez)" ekranını kullan.'
+          : 'X0 döner takım işi değil: torna grubundaki "Merkez delme" ekranını kullan.';
+      }
       if (res.autoPitch) $('qpi').placeholder = 'otomatik ' + fmt(res.autoPitch);
       if (res.error) {
         $('qout').textContent = res.error;
@@ -754,17 +762,19 @@
     }
 
     function steps() {
-      const op = $('op').value, pol = op === 'pol', dt = op === 'dr' || op === 'tp';
+      const op = $('op').value, pol = op === 'pol', dt = op === 'dr' || op === 'tp' || op === 'md';
+      if (op === 'md') $('qd').value = 'face';
       $('s2p').hidden = !pol; $('pol').hidden = !(pol && $('st').value && $('lead').value);
       $('sT').hidden = op !== 'tn'; $('ptn').hidden = !(op === 'tn' && $('tm').value);
       $('sH').hidden = op !== 'ht'; $('pht').hidden = !(op === 'ht' && $('hn').value);
       $('s2c').hidden = op !== 'ch'; $('pch').hidden = !(op === 'ch' && $('kyer').value && $('ksh').value);
       $('s2f').hidden = op !== 'fl'; $('fl').hidden = !(op === 'fl' && $('fd').value);
-      $('s2d').hidden = !dt; $('dt').hidden = !(dt && $('qd').value);
+      $('s2d').hidden = !dt || op === 'md'; $('dt').hidden = !(dt && $('qd').value);
       $('s2s').hidden = op !== 'ds'; $('pds').hidden = !(op === 'ds' && $('dyer').value && $('dsh').value);
       $('ptt').hidden = op !== 'tt';
       $('pkn').hidden = op !== 'kn';
       $('pbk').hidden = op !== 'bk';
+      $('pkr').hidden = op !== 'kr';
       $('paf').hidden = op !== 'af';
       $('pks').hidden = op !== 'ks';
     }
@@ -845,7 +855,7 @@
     $('op').addEventListener('change', () => {
       const o = $('op').value;
       if (o === 'tp') $('qv').value = 10;
-      else if (o === 'dr') $('qv').value = 60;
+      else if (o === 'dr' || o === 'md') $('qv').value = 60;
       steps(); icons(); calcD(); calc(); calcF(); calcT(); calcH(); calcK(); calcDS(); calcTT();
     });
 
@@ -910,8 +920,8 @@
       sendDt.onclick = () => {
         const isTap = mode() === 'tp';
         onSendToTree(isTap ? 'tap' : 'drill', {
-          dir: $('qd').value || 'face', n: +$('qn').value, a0: +$('qa').value,
-          pcd: +$('qp').value, z0: +$('qz0').value, partD: +$('qo').value, zPos: +$('qz').value,
+          dir: $('qd').value || 'face', n: isCenter() ? 1 : +$('qn').value, a0: +$('qa').value,
+          pcd: isCenter() ? 0 : +$('qp').value, z0: +$('qz0').value, partD: +$('qo').value, zPos: +$('qz').value,
           radRUnit: $('qru').value, D: +$('qD').value, std: $('qS').value, name: $('qM').value,
           pitch: $('qpi').value, hand: $('qh').value, dep: +$('qdep').value, bt: +$('qbt').value,
           ta: +$('qta').value, qq: +$('qq').value, cs: +$('qcs').value, rc: +$('qrc').value,

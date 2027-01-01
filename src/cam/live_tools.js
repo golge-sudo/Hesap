@@ -314,6 +314,9 @@
     const Xs = Dp + 2 * cs;
     const xb = Dp - 2 * prog;
     const ff = isTap ? f.toFixed(3) : fmt(f);
+    // Alın merkezinde (X0) sabit takım, iş mili döner: C yazılmaz, tek delik
+    const center = !rad && pc === 0;
+    const cw = (a) => (center ? '' : ' C' + fmt(a));
     const L = [];
     const prep = (p.prep || '').trim();
     const ms = String(p.rigidM || '').trim();
@@ -325,12 +328,12 @@
     const Rout = rad && p.radRUnit === 'D' ? 2 * Rv : Rv;
     const tail = ' R' + fmt(Rout) + (qq > 0 ? ' Q' + Math.round(qq * 1000) : '') + ' F' + ff;
 
-    L.push(rad ? 'G00 X' + fmt(Xs) + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) : 'G00 X' + fmt(pc) + ' Z' + fmt(zs) + ' C' + fmt(ang(0)));
+    L.push(rad ? 'G00 X' + fmt(Xs) + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) : 'G00 X' + fmt(pc) + ' Z' + fmt(zs) + cw(ang(0)));
     if (left) L.push((p.lon || '').trim() || '(SOL DIS ACMA KODU GIRILMEDI)');
     // delmede rijit kod yazılmaz, takım devri yönüyle birlikte başlatılır
     L.push(isTap ? 'S' + rpm + (ms ? ' ' + ms : '') : 'G97 S' + rpm + (!rad && !pc ? ' M03' : ' M13'));
-    L.push(rad ? code + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) + ' X' + fmt(xb) + tail : code + ' X' + fmt(pc) + ' C' + fmt(ang(0)) + ' Z' + fmt(zb) + tail);
-    for (let i = 1; i < n; i++) L.push('C' + fmt(ang(i)));
+    L.push(rad ? code + ' Z' + fmt(zp) + ' C' + fmt(ang(0)) + ' X' + fmt(xb) + tail : code + ' X' + fmt(pc) + cw(ang(0)) + ' Z' + fmt(zb) + tail);
+    for (let i = 1; i < n && !center; i++) L.push('C' + fmt(ang(i)));
     L.push('G80');
     if (left) L.push((p.loff || '').trim() || '(SOL DIS KAPAMA KODU GIRILMEDI)');
     L.push(rad ? 'G00 X' + fmt(Xs) : 'G00 Z' + fmt(zs));

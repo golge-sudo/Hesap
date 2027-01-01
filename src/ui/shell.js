@@ -73,13 +73,12 @@
 
     // Hızlı Araçlar: açılır liste yerine ikonlu kartlar (aynı seçim kutusunu sürer)
     const sel = $('op'), grid = el('div', 'pc-tiles');
-    const art = { pol: 'M7 4h10l5 8-5 8H7l-5-8z', kn: 'M3 7h6v9h6V7h6', af: 'M17 4v16M3 12h11l-4-4m4 4l-4 4', ks: 'M4 6h16v5H4zM12 11v10m-3-3l3 3 3-3',
+    const art = { kr: 'M4 12a8 8 0 0116 0v6H4zM2 18h20', md: 'M3 9h11l6 3-6 3H3zM2 12h20', pol: 'M7 4h10l5 8-5 8H7l-5-8z', kn: 'M3 7h6v9h6V7h6', af: 'M17 4v16M3 12h11l-4-4m4 4l-4 4', ks: 'M4 6h16v5H4zM12 11v10m-3-3l3 3 3-3',
       bk: 'M3 16h7l3 3h5V5', dr: 'M3 9h11l6 3-6 3H3z', tp: 'M3 8h18M3 16h18M6 8l3 8 3-8 3 8 3-8', fl: 'M6 5h12q6 7 0 14H6Q0 12 6 5', ch: 'M3 19h8l8-10h2', ds: 'M3 14l3-6 3 8 3-8 3 8 3-8 3 6', tt: 'M4 12h16M8 7v10M12 7v10M16 7v10' };
     // Mod grupları: yazı asıl bilgi, simge ve renk yardımcı
     const MODES = {
-      torna: ['TORNA', 'iş mili döner', 'M12 4a8 8 0 108 8M20 5v5h-5', ['af', 'kn', 'ks', 'bk', 'ch', 'ds', 'tt']],
-      canli: ['DÖNER TAKIM', 'C ekseni', 'M9 3h6v6l-3 4-3-4zM12 13v8M7 19h10', ['pol', 'fl']],
-      ikisi: ['TORNA veya DÖNER TAKIM', 'girişe göre', 'M4 8h14l-3-3M20 16H6l3 3', ['dr', 'tp']],
+      torna: ['TORNA', 'iş mili döner', 'M12 4a8 8 0 108 8M20 5v5h-5', ['af', 'kn', 'ks', 'bk', 'ch', 'ds', 'kr', 'md', 'tt']],
+      canli: ['DÖNER TAKIM', 'C ekseni', 'M9 3h6v6l-3 4-3-4zM12 13v8M7 19h10', ['pol', 'fl', 'dr', 'tp']],
       hesap: ['HESAP', 'ölçü ve tablo', 'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1', ['tn', 'ht']]
     };
     const modeOf = (v) => Object.keys(MODES).find((k) => MODES[k][3].includes(v)) || 'hesap';
@@ -99,15 +98,7 @@
     grid.className = 'pc-groups';
     const badge = el('div', 'pc-badge');
     sel.after(grid); $('legacy-view').prepend(badge);
-    // Delme ve kılavuzda mod girilen değere bağlıdır: alın + PCD 0 = torna, aksi döner takım
-    const current = () => {
-      const v = sel.value; if (!v) return null;
-      if (v !== 'dr' && v !== 'tp') return [modeOf(v)];
-      const dir = $('qd').value, pcd = $('qp').value.trim();
-      if (dir === 'rad') return ['canli', 'C ekseni, radyal'];
-      if (dir === 'face' && pcd !== '') return Number(pcd.replace(',', '.')) === 0 ? ['torna', 'merkez deliği (PCD 0)'] : ['canli', 'C ekseni, alından'];
-      return ['ikisi', 'delik yönünü ve PCD değerini girin'];
-    };
+    const current = () => (sel.value ? [modeOf(sel.value)] : null);
     const lit = () => {
       tiles.forEach((b) => b.classList.toggle('on', b.dataset.op === sel.value));
       const c = current();
@@ -253,7 +244,7 @@
       { title: 'İki çalışma şekli', text: 'CAM: parçanın tüm programı. Hızlı Araçlar: tek işlem hesabı.', go: () => home(true), at: '.pc-mode' },
       { title: 'Adımlar', text: 'Stok ve takım, kontur, süreç ağacı, G-kod sırasıyla ilerlenir.', go: () => home(true), at: '#step-nav' },
       { title: 'Parça görünümü', text: 'Sürükleyip döndür, iki parmakla yakınlaştır. Sarı uç takımı, mavi çizgi takım yolunu temsil eder.', go: () => home(true), at: '.sim-wrap' },
-      { title: 'Mod renkleri', text: 'Mavi: torna (iş mili döner). Turuncu: döner takım (C ekseni). Mor: girişe göre.', go: () => { home(false); $('mode-legacy').click(); }, at: '.pc-group.pc-torna' },
+      { title: 'Mod renkleri', text: 'Mavi: torna (iş mili döner). Turuncu: döner takım (C ekseni).', go: () => { home(false); $('mode-legacy').click(); }, at: '.pc-group.pc-torna' },
       { title: 'Alan çizimleri', text: 'Her ölçü alanının yanındaki çizimde sarı yer, girdiğin ölçüdür.', art: '<svg viewBox="0 0 72 48" class="pc-demo">' + SIDE + Y('M60 10V38m-4-22l4-6 4 6m-8 16l4 6 4-6') + '</svg>' },
       { title: 'G-kod', text: 'Tezgahta çalıştırmadan önce programı oku, grafikte izle, ilk parçayı tek blok dene.', go: () => { $('mode-cam').click(); go('gcode'); }, at: '.gcode-card' }
     ];

@@ -34,3 +34,35 @@ async def main():
         assert not errs, errs
         print("NC engelleme testleri geçti"); await b.close()
 asyncio.run(main())
+
+async def center():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=["--no-sandbox"]); g = await b.new_page(); await g.goto(URL)
+        run = """([op, pcd]) => { const q = (i) => document.getElementById(i);
+          q('op').value = op; q('op').dispatchEvent(new Event('change', {bubbles: true}));
+          if (op !== 'md') { q('qd').value = 'face'; q('qp').value = pcd; }
+          q('qnx').dispatchEvent(new Event('input', {bubbles: true})); return q('qout').textContent; }"""
+        md = await g.evaluate(run, ["md", "40"]); print(md)
+        assert "G83 X0" in md and " C" not in md and "M03" in md and "M13" not in md, md
+        for op in ("dr", "tp"):
+            t = await g.evaluate(run, [op, "0"]); assert "döner takım işi değil" in t, t
+        live = await g.evaluate(run, ["dr", "40"]); assert "M13" in live and "C0" in live, live
+        print("Merkez delme testleri geçti"); await b.close()
+asyncio.run(center())
+
+async def sphere():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=["--no-sandbox"]); g = await b.new_page(); errs = []
+        g.on("pageerror", lambda e: errs.append(str(e))); await g.goto(URL)
+        r = await g.evaluate("""() => { const S = window.PocketCAM.Sphere.build;
+          const a = {type:'half',D:30,bar:32,neck:12,T:10,z0:0,pre:14,ap:1,fin:0.3,f:0.15,vc:180,smax:2500,noseR:0.4,comp:'yes'};
+          return [S(a), S({...a,type:'full'}), S({...a,type:'id',bar:10}), S({...a,type:'id',bar:20}), S({...a,type:'full',neck:5})]; }""")
+        for x in r[:3]: print(x["code"] or x["errors"])
+        assert "G03 X30. Z-15. R15." in r[0]["code"] and "G71" in r[0]["code"]
+        assert "G03 X12. Z-28.748 R15." in r[1]["code"] and "G73" in r[1]["code"]
+        assert "G03 X0. Z-10. R15." in r[2]["code"] and "G41" in r[2]["code"]
+        assert r[3]["errors"] and not r[3]["code"] and r[4]["errors"]
+        await g.evaluate("() => { const s = document.getElementById('op'); s.value = 'kr'; s.dispatchEvent(new Event('change', {bubbles: true})); }")
+        assert not await g.evaluate("document.getElementById('pkr').hidden") and not errs, errs
+        print("Küre testleri geçti"); await b.close()
+asyncio.run(sphere())

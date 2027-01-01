@@ -134,6 +134,8 @@
             <option value="ch">Pah / konik (tornalama)</option>
             <option value="ds">Diş çekme (torna)</option>
             <option value="tt">Kılavuz (torna, merkez)</option>
+            <option value="md">Merkez delme</option>
+            <option value="kr">Küre</option>
             <option value="tn">Tornalama ölçüsü</option>
             <option value="ht">Hazır ölçüler</option>
           </select>
@@ -438,7 +440,8 @@
 <section><h2>G-kod</h2><pre id="dsout"></pre><button id="dscp">G-kodu kopyala</button>
 <p class="n">Radyal pah/finiş değerleri ve G76 birimleri Fanuc el kitabı örneklerine göredir. G76 iki satırda R(d) finiş payıdır (yarıçap değeri, ortak kaynak yorumu), P(k) ve Q(Δd) mikron yarıçaptır. Giriş mesafesi önerisi 3 × hatve, kesin değer servo zaman sabitine bağlıdır. Tek satır G76 yalnızca FS10/11 biçimi açıkken çalışır (Fanuc el kitabı: Q başlangıç açısı bu biçimde).</p></section>
 </div>
-<div id="pbk" hidden></div>
+<div id="pkr" hidden></div>
+      <div id="pbk" hidden></div>
 <div id="pkn" hidden></div>
 <div id="paf" hidden></div>
 <div id="pks" hidden></div>
@@ -480,6 +483,7 @@
   <script src="src/cam/contour.js"></script>
   <script src="src/cam/stock_sim.js"></script>
   <script src="src/cam/relief.js"></script>
+  <script src="src/cam/sphere.js"></script>
   <script src="src/cam/compact.js"></script>
   <script src="src/cam/chip_thread.js"></script>
   <script src="src/cam/turning.js"></script>
@@ -492,6 +496,7 @@
   <script src="src/sim/view3d_gl.js"></script>
   <script src="src/ui/legacy_tools.js"></script>
   <script src="src/ui/relief_form.js"></script>
+  <script src="src/ui/sphere_form.js"></script>
   <script src="src/ui/thread_form.js"></script>
   <script src="src/ui/live_form.js"></script>
   <script src="src/ui/groove_form.js"></script>
