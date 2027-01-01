@@ -551,6 +551,11 @@
     const partLen = st.partLen || 40;
     const id = uid('op');
     switch (type) {
+      case 'machine':
+        return {
+          id, type: 'machine', name: 'Makine İşlevleri', enabled: true, toolId: null,
+          params: { events: JSON.stringify({ events: [] }, null, 2) }
+        };
       case 'face':
         return {
           id, type: 'face', name: 'Alın Tornalama', enabled: true, toolId: 't1',
@@ -709,3 +714,4 @@
     module.exports = PC.State;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
+

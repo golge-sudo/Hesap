@@ -3,6 +3,7 @@
   const PC = (root.PocketCAM = root.PocketCAM || {});
 
   const OP_LABELS = {
+    machine: 'Makine İşlevleri',
     face: 'Alın Tornalama',
     od_turn: 'Dış Çap Kaba + Finiş',
     id_turn: 'İç Çap Kaba + Finiş',
@@ -18,6 +19,7 @@
   };
 
   const OP_DESCRIPTIONS = {
+    machine: 'Mil, eksen, sıkma ve eşzamanlama',
     face: 'Alın düzeltme',
     od_turn: 'Dış kaba + finiş',
     id_turn: 'İç kaba + finiş',
@@ -32,7 +34,7 @@
     partoff: 'Kesme + arka pah'
   };
 
-  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'turn_tap', 'polygon', 'flats', 'relief', 'partoff'];
+  const OP_TILE_ORDER = ['face', 'od_turn', 'id_turn', 'groove', 'thread', 'drill', 'tap', 'turn_tap', 'polygon', 'flats', 'relief', 'partoff', 'machine'];
 
   // Element / işlem türü ikonları: sade çizgi şemaları (marka görseli değil)
   function opIconSvg(type) {
@@ -1019,7 +1021,7 @@
 
       let fields = `
         <label class="w">Operasyon Adı<input data-of="name" value="${esc(op.name)}"></label>
-        <label>Takım${firstKind ? ` <span class="kind-tag">Tür: ${esc(firstKind)}</span>` : ''}<select data-of="toolId"><option value="">— Seçilmedi (eksik) —</option>${toolOpts(op.toolId)}</select></label>
+        ${op.type === 'machine' ? '' : `<label>Takım${firstKind ? ` <span class="kind-tag">Tür: ${esc(firstKind)}</span>` : ''}<select data-of="toolId"><option value="">— Seçilmedi (eksik) —</option>${toolOpts(op.toolId)}</select></label>`}
       `;
 
       if (op.type === 'od_turn' || op.type === 'id_turn') {
@@ -1034,7 +1036,17 @@
       const sel = (key, label, opts) => `<label>${label}<select data-pf="${key}">${opts.map(([v, l]) => `<option value="${v}"${String(p[key]) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
       const chk = (key, label) => `<label class="chk-row"><input type="checkbox" data-pf="${key}"${p[key] !== false ? ' checked' : ''}><span>${label}</span></label>`;
 
-      if (op.type === 'face') {
+      if (project.meta.controller === 'mori_nl2000' && op.type !== 'machine') {
+        fields += sel('spindle', 'Mil', [['main', 'Ana mil'], ['sub', 'Karşı mil']]);
+      }
+
+      if (op.type === 'machine') {
+        fields += `<label class="w">Makine olayları (JSON)<textarea rows="16" data-pf="events">${esc(p.events || '')}</textarea></label>
+          <p class="w n">events dizisine action, move, speed, tool, dwell veya code olayları ekleyin. codes alanı makine kodlarını tanımlar.</p>
+          <details class="w"><summary>Makine işlevleri ve örnek biçim</summary><pre>${esc(JSON.stringify({
+            events: [{ op: 'action', name: 'main.stop' }]
+          }, null, 2))}</pre><pre>${esc(Object.keys(PC.MachineEvents.MODEL_CODES[PC.Post.getController(project.meta.controller).model] || {}).join('\n') || 'Bu profil için codes alanını tanımlayın.')}</pre></details>`;
+      } else if (op.type === 'face') {
         fields += PC.TurnForm.fields('facing').map(([k, l, o]) => Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('');
       } else if (op.type === 'od_turn' || op.type === 'id_turn') {
         fields += chk('doRough', 'Kaba Tornalama (G71)') + chk('doFinish', 'Finiş Tornalama (G70)') +
@@ -1055,6 +1067,9 @@
           sel('shape', 'Diş Tipi', [['dd', 'Silindirik'], ['kd', 'Konik'], ['ca', 'Çok ağızlı']]) +
           PC.ThreadForm.fields(p).map(([k, l, o]) => o === 'txt' ? txt(k, l) : Array.isArray(o) ? sel(k, l, o) : num(k, l, o)).join('') +
           num('zStart', 'Başlangıç Z', '0.5') + num('zEnd', 'Bitiş Z', '0.5') +
+          (project.meta.controller === 'okuma_lb25' ?
+            sel('nativeCycle', 'LB25 diş çevrimi', [['g71', 'G71'], ['open', 'Açık paso']]) +
+            sel('lbCycleMode', 'LB25 diş modu', [['1', 'M32'], ['2', 'M34'], ['3', 'M33']]) : '') +
           ((project.meta || {}).controller === 'siemens' ? num('passes', 'Kaba Paso Sayısı', '1') : '');
       } else if (['drill', 'tap', 'turn_tap', 'polygon', 'flats'].includes(op.type)) {
         const list = PC.LiveForm.fields(op.type, p);
@@ -1223,7 +1238,7 @@
       bindOpListHandlers($('op-list'), ops);
 
       // Bind inspector inputs
-      el.querySelectorAll('.op-inspector input, .op-inspector select').forEach((inp) => {
+      el.querySelectorAll('.op-inspector input, .op-inspector select, .op-inspector textarea').forEach((inp) => {
         const handler = () => {
           if (!selectedOp) return;
           if (inp.dataset.of) {

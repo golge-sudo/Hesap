@@ -595,6 +595,29 @@
     const startD = isID ? D1 - 1 : majorD + 2 * clear;
     const startR = Math.max(0.5, startD / 2);
     const method = threadMethod(p, project);
+    // The supplied LB25 post uses the native G71 threading cycle.
+    if ((project.meta || {}).controller === 'okuma_lb25' &&
+        (p.nativeCycle || 'g71') === 'g71' && (!p.shape || p.shape === 'dd') &&
+        M.parseNum(p.N, 1) <= 1 && method !== 'chip' && method !== 'g32') {
+      const cycleMode = Math.round(M.parseNum(p.lbCycleMode, 1));
+      const mode = ({ 1: 'M32', 2: 'M34', 3: 'M33' })[cycleMode] || 'M32';
+      const lines = [
+        `G00 X${M.fmtCNC(startD)} Z${M.fmtCNC(zStart)}`,
+        `G71 X${M.fmtCNC(targetD)} Z${M.fmtCNC(zEnd)} H${M.fmtCNC(H)} D${M.fmtCNC(firstCut)} F${M.fmtCNC(pitch)} ${mode} M75 M22`,
+        `G00 X${M.fmtCNC(startD)} Z${M.fmtCNC(zStart)}`
+      ];
+      const moves = [{ type: 'rapid', z: zStart, r: startR }];
+      for (let k = 1; k <= passes + springPasses; k++) {
+        const depth = k <= passes ? Math.max(0, H - finishCut) * Math.sqrt(k / passes) : H;
+        const r = isID ? D1 / 2 + depth : majorD / 2 - depth;
+        moves.push({ type: 'rapid', z: zStart, r }, { type: 'feed', z: zEnd, r, f: pitch, cut: true },
+          { type: 'rapid', z: zEnd, r: startR }, { type: 'rapid', z: zStart, r: startR });
+      }
+      return { lines, moves, checks: insertChecks.concat([
+        [zEnd < zStart, 'Diş bitişi başlangıçtan küçük olmalı.'],
+        [pitch > 0 && targetD > 0, 'Hatve ve hedef çap geçerli olmalı.']
+      ]), summary: 'LB25 G71 diş çevrimi' };
+    }
     if (method === 'chip') {
       const cp = { ...p, ...(['okuma', 'siemens'].includes(family) ? { chipOutput: 'lines' } : {}), chipBreak: p.chipBreak && p.chipBreak !== 'none' ? p.chipBreak : 'normal' };
       const res = generateChipThread({ ...op, params: cp }, project, { isID, ctrl: family, H, pitch, angle, majorD, zStart, zEnd, passes, firstCut, clear, insert });

@@ -403,6 +403,29 @@
     });
   }
 
+  function cl200ThreadLines(input) {
+    return input.map(line => {
+      const header = /^G76 P(\d{6})\b/.exec(line);
+      if (header) return 'G76 P01' + header[1].slice(2);
+      const cut = /^G76 X(\S+) Z(\S+) P(\d+) Q(\d+) F(\S+)/.exec(line);
+      if (!cut) return line;
+      return 'G76 X' + cut[1] + ' Z' + cut[2] + ' P' + (Number(cut[3]) / 1000).toFixed(4) +
+        ' Q' + Math.round(Number(cut[4]) * 10) + ' F' + cut[5];
+    });
+  }
+
+  function nlSubLines(input, live) {
+    const out = ['M304'];
+    if (!live) out.push('M246');
+    for (const line of input) {
+      out.push(line.replace(/\bM0?3\b/g, 'M203').replace(/\bM0?4\b/g, 'M204')
+        .replace(/\bM45\b/g, 'M245').replace(/\bM68\b/g, 'M268')
+        .replace(/\bM69\b/g, 'M269').replace(/\bM46\b/g, 'M246'));
+    }
+    out.push('M303', 'M46');
+    return out;
+  }
+
   function okumaThreadLines(input) {
     let x = null;
     return input.map(line => {
@@ -628,6 +651,12 @@
         lines.push(ctrl.comment('HATA: ILERLEME GECERSIZ, KOD URETILMEDI'));
         checks = [[false, summary]];
         opMoves = [];
+      } else if (op.type === 'machine') {
+        res = PC.MachineEvents.compile(p.events, ctrl.model);
+        res.lines.forEach(l => lines.push(l));
+        opMoves = res.moves;
+        checks = res.checks;
+        summary = res.summary || 'Makine işlevleri';
       } else if (op.type === 'face') {
         res = PC.Turning.generateFacing(op, project, snap.before, tool);
         emitTool(tool.slot);
@@ -692,6 +721,7 @@
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
         if (ctrl.model === 'haas_st30') lines.push(M.parseNum(p.chamferPull, 1) > 0 ? 'M23' : 'M24');
         (ctrl.model === 'ctx310' ? ctxThreadLines(res.lines, p.side === 'id') :
+          (project.meta || {}).controller === 'mori_cl200' ? cl200ThreadLines(res.lines) :
           ctrl.id === 'okuma' ? okumaThreadLines(res.lines) :
           ctrl.id === 'siemens' ? siemensThreadLines(res.lines) : res.lines).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
@@ -797,14 +827,25 @@
       } else if (op.type === 'turn_tap') {
         // Hızlı Araçlar ile aynı çekirdek; ana fener mili, X0
         let r = PC.ThreadCycles.calcTurnTap({ ...p, X: 0, fmode: p.fmode || 'G99' });
-        if ((project.meta || {}).controller === 'siemens') r = { error: 'Siemens için torna kılavuzu üretilmez.' };
         checks = r.error ? [[false, r.error]] : r.checks;
         summary = r.error || r.info[0];
         opMoves = [];
         if (!r.error) {
           emitTool(tool.slot);
           if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-          if (ctrl.id === 'okuma') {
+          if (ctrl.id === 'siemens') {
+            const M = PC.Math, ti = PC.ThreadCycles.threadInfo(p.std, p.name);
+            const spin = r.lines.find(l => /^G97 S/.test(l)) || '';
+            const rpm = Number((/S(\d+)/.exec(spin) || [0, 0])[1]);
+            const zs = M.parseNum(p.z0, 0) + M.parseNum(p.cs, 5);
+            const zb = M.parseNum(p.z0, 0) - M.parseNum(p.dep, 15);
+            const forward = ctrl.model === 'ctx310' ? 'M04' : 'M03';
+            const reverse = ctrl.model === 'ctx310' ? 'M03' : 'M04';
+            const left = p.hand === 'L', f = M.fmtCNC(rpm * ti.P);
+            lines.push('G97 S' + rpm + ' G94 ' + (left ? reverse : forward),
+              'G00 X0. Z' + M.fmtCNC(zs), 'G01 Z' + M.fmtCNC(zb) + ' F' + f,
+              left ? forward : reverse, 'G01 Z' + M.fmtCNC(zs) + ' F' + f, 'M05', 'G95');
+          } else if (ctrl.id === 'okuma') {
             const ti = PC.ThreadCycles.threadInfo(p.std, p.name);
             const spin = r.lines.find(l => /^G97 S/.test(l));
             if (spin) lines.push(spin);
@@ -832,6 +873,13 @@
         summary = res.summary;
       }
 
+      if (ctrl.model === 'nl2000' && p.spindle === 'sub' && op.type !== 'machine') {
+        const live = ['polygon', 'flats'].includes(op.type) ||
+          (['drill', 'tap'].includes(op.type) &&
+            ((p.dir || 'face') !== 'face' || Math.abs(M.parseNum(p.pcd, 0)) > 1e-6));
+        const part = lines.splice(lineStart + 1);
+        nlSubLines(part, live).forEach(l => lines.push(l));
+      }
       lines.push('');
       const lineEnd = lines.length - 1;
       const sec = estimateMoveTimeSec(opMoves, M.parseNum(p.rpm, 1200)) + 2.5;
