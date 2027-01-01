@@ -100,9 +100,7 @@
 
     const ctrl = (project.meta && project.meta.controller) || 'mori';
     const cycleMode = (project.meta && project.meta.cycleMode) || 'cycle';
-    const controller = PC.Post ? PC.Post.getController(ctrl) : { id: ctrl };
-    const expandedOnly = controller.openOnly || ['siemens', 'okuma', 'haas'].includes(controller.id);
-    const useG71 = cycleMode === 'cycle' && !expandedOnly;
+    const useG71 = cycleMode === 'cycle' && ctrl !== 'siemens';
 
     const startR = isID ? (stockBefore.idBore > 0 ? stockBefore.idBore / 2 : resolved.bounds.minR) : stockBefore.effectiveOD / 2;
     const endR = isID ? resolved.bounds.maxR : resolved.bounds.minR;
@@ -291,7 +289,7 @@
       checks,
       resolved,
       nextBlockNum: qNum + 10,
-      summary: `${isID ? 'İç' : 'Dış'} torna: ${passRadii.length} kaba paso` + (doFinish ? ` + ${useG71 && doRough ? 'G70' : 'açık yol'} finiş (U${M.fmtHuman(uFin)} W${M.fmtHuman(wFin)})` : '')
+      summary: `${isID ? 'İç' : 'Dış'} torna: ${passRadii.length} kaba paso` + (doFinish ? ` + G70 finiş (U${M.fmtHuman(uFin)} W${M.fmtHuman(wFin)})` : '')
     };
   }
 
@@ -564,8 +562,7 @@
     let H = PC.Threads.threadDepth(form, side, pitch);
 
     const ctrl = (project.meta && project.meta.controller) || 'mori';
-    const family = PC.Post ? PC.Post.getController(ctrl).id : ctrl;
-    const useG76 = threadMethod(p, project) === 'g76' && !['siemens', 'okuma', 'haas'].includes(family);
+    const useG76 = threadMethod(p, project) === 'g76' && ctrl !== 'siemens';
 
     // Uç tipi: 'std' eski davranış; 'full' / 'partial' derinliği uca göre belirler (dış diş)
     const insert = p.insert === 'full' || p.insert === 'partial' ? p.insert : 'std';
@@ -762,4 +759,3 @@
     module.exports = PC.Turning;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
-
