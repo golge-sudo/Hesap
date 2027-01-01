@@ -98,7 +98,7 @@
     const clear = Math.max(0.5, M.parseNum(p.clear, 2));
     const useTNRC = p.useTNRC !== false;
 
-    const ctrl = (project.meta && project.meta.controller) || 'mori';
+    const ctrl = PC.Post ? PC.Post.getController((project.meta && project.meta.controller) || 'mori').id : ((project.meta && project.meta.controller) || 'mori');
     const cycleMode = (project.meta && project.meta.cycleMode) || 'cycle';
     const controller = PC.Post ? PC.Post.getController(ctrl) : { id: ctrl };
     const expandedOnly = controller.openOnly || ['siemens', 'okuma', 'haas'].includes(controller.id);
@@ -354,9 +354,10 @@
     const xApproach = isID ? Math.max(2, topD - 2 * clear) : topD + 2 * clear;
     const rApproach = xApproach / 2;
 
-    const ctrl = (project.meta && project.meta.controller) || 'mori';
+    const ctrl = PC.Post ? PC.Post.getController((project.meta && project.meta.controller) || 'mori').id : ((project.meta && project.meta.controller) || 'mori');
     const cycleMode = (project.meta && project.meta.cycleMode) || 'cycle';
-    const useG75 = cycleMode === 'cycle' && ctrl !== 'siemens' && peck > 0; // Q=0: açık G01 dalma
+    const family = PC.Post ? PC.Post.getController(ctrl).id : ctrl;
+    const useG75 = cycleMode === 'cycle' && !['siemens', 'okuma', 'haas'].includes(family) && peck > 0; // Q=0: açık G01 dalma
 
     lines.push(`G00 X${M.fmtCNC(xApproach)} Z${M.fmtCNC(zPositions[0])}`);
     moves.push({ type: 'rapid', z: zPositions[0], r: rApproach });
@@ -395,7 +396,7 @@
         if (!useG75) lines.push(`G01 X${M.fmtCNC(bottomD)} F${M.fmtCNC(F)}`);
       }
       if (dwellMs > 0 && !useG75) {
-        lines.push(`G04 P${dwellMs}`);
+        lines.push(family === 'okuma' ? `G04 F${M.fmtCNC(dwellMs / 1000)}` : `G04 P${dwellMs}`);
       }
       moves.push({ type: 'rapid', z: zp, r: rApproach });
       if (!useG75) lines.push(`G00 X${M.fmtCNC(xApproach)}`);
@@ -470,7 +471,7 @@
       lines: ['(G32 TALAS KIRMA HATA, OZETE BAKIN)'], moves: [], checks: [[false, msg]], summary: 'G32 Talaş Kırma: ' + msg,
       error: msg
     });
-    if (g.ctrl === 'siemens') return fail('Siemens (G33) desteklenmiyor, G32 kullanan kontrol seçin.');
+
     const zTop = Math.min(0, g.zStart);
     if (!(g.zEnd < zTop)) return fail('Bitiş Z, başlangıçtan küçük olmalı.');
     let table = CT.parseTable(p.apTable);
@@ -491,7 +492,7 @@
     const final = table[table.length - 1];
     if (!(g.isID ? od > 0 : od - 2 * final > 0)) return fail('Diş derinliği çaptan büyük.');
     if (p.chipOutput === 'macro') {
-      if (!['fanuc', 'mori', 'doosan'].includes(g.ctrl)) return fail('Makro çıktısı yalnız Fanuc tipi (Fanuc, Mori, Doosan) kontrolde; düz kod seçin.');
+      if (!['fanuc', 'mori', 'doosan', 'haas'].includes(g.ctrl)) return fail('Makro çıktısı yalnız Fanuc tipi (Fanuc, Mori, Doosan) kontrolde; düz kod seçin.');
       if (table.length > 90) return fail('Makro için ap tablosu en fazla 90 satır olabilir.');
     }
     const idRet = Math.max(0, M.parseNum(p.idRet, 1));
@@ -563,7 +564,7 @@
 
     let H = PC.Threads.threadDepth(form, side, pitch);
 
-    const ctrl = (project.meta && project.meta.controller) || 'mori';
+    const ctrl = PC.Post ? PC.Post.getController((project.meta && project.meta.controller) || 'mori').id : ((project.meta && project.meta.controller) || 'mori');
     const family = PC.Post ? PC.Post.getController(ctrl).id : ctrl;
     const useG76 = threadMethod(p, project) === 'g76' && !['siemens', 'okuma', 'haas'].includes(family);
 
@@ -595,16 +596,16 @@
     const startR = Math.max(0.5, startD / 2);
     const method = threadMethod(p, project);
     if (method === 'chip') {
-      const cp = { ...p, chipBreak: p.chipBreak && p.chipBreak !== 'none' ? p.chipBreak : 'normal' };
-      const res = generateChipThread({ ...op, params: cp }, project, { isID, ctrl, H, pitch, angle, majorD, zStart, zEnd, passes, firstCut, clear, insert });
+      const cp = { ...p, ...(['okuma', 'siemens'].includes(family) ? { chipOutput: 'lines' } : {}), chipBreak: p.chipBreak && p.chipBreak !== 'none' ? p.chipBreak : 'normal' };
+      const res = generateChipThread({ ...op, params: cp }, project, { isID, ctrl: family, H, pitch, angle, majorD, zStart, zEnd, passes, firstCut, clear, insert });
       res.checks = insertChecks.concat(res.checks);
       return res;
     }
 
-    if (ctrl !== 'siemens' && PC.ThreadCycles) {
+    if (family !== 'siemens' && PC.ThreadCycles) {
       const zA = Math.min(0, zStart), has = (v) => v !== undefined && v !== '', or = (v, d) => (has(v) ? v : d), pos = (v) => (Number(v) > 0 ? v : '');
       const res = PC.ThreadCycles.calcThreadTurn({
-        side, shape: p.shape || 'dd', cycle: method, std: p.std || 'M', name: p.specName || 'M20', manForm: p.manForm || 'M',
+        side, shape: p.shape || 'dd', cycle: ['okuma', 'haas'].includes(family) ? 'g32' : method, std: p.std || 'M', name: p.specName || 'M20', manForm: p.manForm || 'M',
         D: pos(p.majorD), P: pos(p.customPitch), N: p.N, shift: p.shift || 'z', taperN: or(p.taperN, 16), taperDir: p.taperDir || 'b',
         zA, L: zA - zEnd, lin: zStart - zA, h: pos(p.h), ang: p.ang || 'auto', dq: pos(p.firstCut), dmin: p.minCut, fin: p.finishCut,
         mfin: or(p.springPasses, 1), chamfer: or(p.chamfer, Math.round(chamferPull * 10)), method: p.cutP || '1', clr: or(p.clear, 2),
@@ -632,13 +633,8 @@
       const qFirst = Math.round(firstCut * 1000);
       lines.push(`G76 P${pSpr}${pCh}${pAng} Q${qMin} R${M.fmtCNC(finishCut)}`);
       lines.push(`G76 X${M.fmtCNC(targetD)} Z${M.fmtCNC(zEnd)} P${hMicron} Q${qFirst} F${M.fmtCNC(pitch)}`);
-    } else if (method === 'g32') {
-      if (ctrl === 'siemens') {
-        lines.push('; G32 SIEMENS KONTROLDE YOK, YONTEMI DEGISTIRIN');
-        checks.push([false, 'Düz G32 Siemens kontrolde yok (G33), Çevrim yöntemini seçin']);
-      } else {
-        lines.push('(G32 DUZ DIS PASOLARI)');
-      }
+    } else if (method === 'g32' || family === 'siemens') {
+      lines.push(ctrl === 'siemens' ? '; G33 DIS PASOLARI' : '(G32 DUZ DIS PASOLARI)');
     } else {
       lines.push(ctrl === 'siemens' ? `; DIS PASOLARI (${passes} + ${springPasses} yay)` : `(G92 DIS PASOLARI)`);
     }
@@ -653,11 +649,10 @@
         ? D1 + 2 * depth
         : majorD - 2 * depth;
       const rPass = dPass / 2;
-      if (method === 'g32') {
-        if (ctrl !== 'siemens') {
-          lines.push(`G00 X${M.fmtCNC(dPass)}`, `G32 Z${M.fmtCNC(zEnd)} F${M.fmtCNC(pitch)}`,
-            `G00 X${M.fmtCNC(startD)}`, `G00 Z${M.fmtCNC(zStart)}`);
-        }
+      if (method === 'g32' || family === 'siemens') {
+        lines.push(`G00 X${M.fmtCNC(dPass)}`,
+          ctrl === 'siemens' ? `G33 Z${M.fmtCNC(zEnd)} K${M.fmtCNC(pitch)}` : `G32 Z${M.fmtCNC(zEnd)} F${M.fmtCNC(pitch)}`,
+          `G00 X${M.fmtCNC(startD)}`, `G00 Z${M.fmtCNC(zStart)}`);
       } else if (!useG76) {
         lines.push(`G92 X${M.fmtCNC(dPass)} Z${M.fmtCNC(zEnd)} F${M.fmtCNC(pitch)}`);
       }
@@ -762,4 +757,5 @@
     module.exports = PC.Turning;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
