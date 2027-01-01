@@ -785,8 +785,25 @@
       calcK();
     }
 
+    // Kırmızı kontrol varsa G-kod yerine nedeni yazılır ve kopyalama kapanır
+    const CHECK_LISTS = { out: 'chk', qout: 'qchk', fout: 'fchk', kout: 'kchk', dsout: 'dschk', ttout: 'ttchk' };
+    const isCode = (l) => /^[A-Z(%]/.test(l) && !/^NC üretilmedi/.test(l);
+    function guard(pre) {
+      const lines = pre.textContent.split('\n');
+      const list = CHECK_LISTS[pre.id] && $(CHECK_LISTS[pre.id]);
+      const bad = lines.filter((l) => /^✗/.test(l))
+        .concat(list ? Array.from(list.querySelectorAll('li.no'), (li) => li.textContent.replace(/^✗?\s*/, '✗ ')) : []);
+      const blocked = bad.length > 0 || /^NC üretilmedi/.test(lines[0]);
+      if (bad.length && lines.some(isCode)) pre.textContent = ['NC üretilmedi. Önce hataları düzeltin:', ...bad].join('\n');
+      const id = { out: 'cp', qout: 'qcp', fout: 'fcp', kout: 'kcp', dsout: 'dscp', ttout: 'ttcp' }[pre.id];
+      const btn = id ? $(id) : pre.nextElementSibling;
+      if (btn && btn.tagName === 'BUTTON') btn.disabled = blocked;
+      return blocked;
+    }
+
     function copyText(btnId, preId) {
       const b = typeof btnId === 'string' ? $(btnId) : btnId, pre = typeof preId === 'string' ? $(preId) : preId;
+      if (guard(pre)) return;
       // ✓/✗ kontrol satırları programa kopyalanmaz
       const txt = pre.textContent.split('\n').filter((l) => !/^[✓✗]/.test(l)).join('\n').trim();
       const done = (m) => { b.textContent = m; setTimeout(() => { b.textContent = 'G-kodu kopyala'; }, 2000); };
@@ -809,6 +826,8 @@
     }
 
     const legRoot = $('legacy-view');
+    new MutationObserver(() => legRoot.querySelectorAll('pre').forEach(guard))
+      .observe(legRoot, { subtree: true, childList: true, characterData: true });
     legRoot.addEventListener('click', (e) => {
       const b = e.target.closest('[data-copy]');
       if (!b) return;

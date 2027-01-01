@@ -244,11 +244,23 @@
       };
     }
 
+    // Kırmızı hata listesi: boş değilse NC gösterilmez, kopyalanamaz, indirilemez
+    function ncErrors() {
+      if (!compiled) return ['Program henüz derlenmedi'];
+      const out = [];
+      compiled.opResults.forEach((r) => {
+        const who = `${r.toolSlot} ${r.name}: `;
+        r.alerts.filter((a) => a.level === 'error').forEach((a) => out.push(who + (a.msg || a.text || a.message)));
+        r.checks.filter((c) => !c[0]).forEach((c) => out.push(who + c[1]));
+      });
+      out.push(...compiled.sim.odResolved.errors, ...(compiled.sim.idResolved ? compiled.sim.idResolved.errors : []));
+      return out;
+    }
+
     function renderTopMetrics() {
       const mEl = $('top-metrics');
       if (!mEl || !compiled) return;
-      const errCount = compiled.opResults.reduce((acc, r) => acc + r.alerts.filter((a) => a.level === 'error').length + r.checks.filter((c) => !c[0]).length, 0) +
-        compiled.sim.odResolved.errors.length + (compiled.sim.idResolved ? compiled.sim.idResolved.errors.length : 0);
+      const errCount = ncErrors().length;
       const warnCount = compiled.opResults.reduce((acc, r) => acc + r.alerts.filter((a) => a.level === 'warn').length, 0);
       const mins = Math.floor(compiled.totalSec / 60);
       const secs = Math.round(compiled.totalSec % 60);
@@ -295,7 +307,7 @@
       const el = $('sim-line');
       if (!el) return;
       const s = currentSample();
-      el.textContent = !s ? '' : `${stopNote}${s.seg.line + 1} · ${compiled.lines[s.seg.line] || ''} → X${(2 * s.r).toFixed(3)} Z${s.z.toFixed(3)}`;
+      el.textContent = !s ? '' : `${stopNote}${s.seg.line + 1} · ${ncErrors().length ? '' : compiled.lines[s.seg.line] || ''} → X${(2 * s.r).toFixed(3)} Z${s.z.toFixed(3)}`;
     }
 
     function renderGCodePane() {
@@ -313,6 +325,14 @@
         const isHi = activeRange && idx >= activeRange[0] && idx <= activeRange[1];
         return `<span class="ncl${isHi ? ' hi' : ''}"><i class="ln">${idx + 1}</i>${esc(l)}</span>`;
       });
+      const errors = ncErrors();
+      ['nc-copy', 'nc-dl-nc', 'nc-dl-txt'].forEach((id) => { $(id).disabled = errors.length > 0; });
+      document.querySelectorAll('[data-a="copy"]').forEach((b) => { b.disabled = errors.length > 0; });
+      if (errors.length) {
+        pre.innerHTML = esc(['NC üretilmedi. Önce şu hataları düzeltin:', ...errors.map((e) => '✗ ' + e)].join('\n'));
+        if (sum) sum.textContent = `NC kapalı • ${errors.length} hata`;
+        return;
+      }
       pre.innerHTML = htmlLines.join('\n');
       // etkin satır NC penceresinde görünür kalsın (sayfa kaydırılmaz)
       const hi = pre.querySelector('.hi');
@@ -1772,6 +1792,7 @@
     }
 
     $('nc-copy').onclick = () => {
+      if (ncErrors().length) return;
       const txt = compiled ? compiled.code : '';
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(() => {
@@ -1782,11 +1803,13 @@
       }
     };
     $('nc-dl-nc').onclick = () => {
+      if (ncErrors().length) return;
       const name = (project.meta.partName || 'program').replace(/[^a-zA-Z0-9_-]/g, '_');
       downloadText(name + '.nc', compiled.code);
       vibrate(50);
     };
     $('nc-dl-txt').onclick = () => {
+      if (ncErrors().length) return;
       const name = (project.meta.partName || 'program').replace(/[^a-zA-Z0-9_-]/g, '_');
       downloadText(name + '.txt', compiled.code);
       vibrate(50);
@@ -2123,6 +2146,7 @@
         }
         return;
       } else if (a === 'copy') {
+        if (ncErrors().length) return;
         const txt = compiled ? compiled.code : '';
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(txt).then(() => {
