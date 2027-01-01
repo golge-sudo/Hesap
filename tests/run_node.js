@@ -4,6 +4,7 @@
 'use strict';
 require('./thread_fix_tests.js');
 require('./groove_tests.js');
+require('./post_profiles_test.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const MODULES = [
@@ -50,3 +51,4 @@ for (const k of Object.keys(gold)) {
 }
 console.log(`G-kod altın kopya: ${same}/${Object.keys(gold).length} aynı`);
 process.exit(failed ? 1 : 0);
+

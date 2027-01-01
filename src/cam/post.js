@@ -36,10 +36,36 @@
     fanuc: { id: 'fanuc', name: 'Fanuc (0i-TF / 31i)' },
     siemens: { id: 'siemens', name: 'Siemens (828D / 840D ISO)' },
     mitsubishi: { id: 'mitsubishi', name: 'Mitsubishi (M70 / M80)' },
-    doosan: { id: 'doosan', name: 'Doosan Puma / Syntec' }
+    doosan: { id: 'doosan', name: 'Doosan Puma / Syntec' },
+    okuma: { id: 'okuma', name: 'Okuma OSP — genel torna' },
+    haas: { id: 'haas', name: 'Haas torna' }
   };
 
   const DEFAULT_TEMPLATES = {
+    okuma: {
+      tStart: 'G18 G40 G90 G95',
+      tTool: '{T}',
+      tCss: '{MAXSPINDLE} S{MAXRPM}\nG96 S{VC} M03',
+      tRpm: 'G97 S{RPM} M03',
+      tCoolOn: '{COOLANT}', tCoolOff: 'M09', tOptStop: '',
+      tLiveSpeed: 'SB={RPM} M13', tSpinStop: 'M05', tEnd: 'M30', home: '',
+      header: '', footer: '', maxSpindleCode: 'G50',
+      rigidM: '', polarOn: 'G137 C0', polarPlane: '', polarOff: 'G136',
+      liveOn: '', liveOff: '', liveSpin: '',
+      comment: (s) => `(${s.replace(/[()]/g, '')})`, style: 'paren'
+    },
+    haas: {
+      tStart: 'G21 G18 G40 G80 G99',
+      tTool: '{T}',
+      tCss: '{MAXSPINDLE} S{MAXRPM}\nG96 S{VC} M03',
+      tRpm: 'G97 S{RPM} M03',
+      tCoolOn: '{COOLANT}', tCoolOff: 'M09', tOptStop: '',
+      tLiveSpeed: 'S{RPM} M133', tSpinStop: 'M05', tEnd: 'M30', home: '',
+      header: '', footer: '', maxSpindleCode: 'G50',
+      rigidM: 'M29', polarOn: 'G112', polarPlane: '', polarOff: 'G113',
+      liveOn: 'M154', liveOff: 'M135\nM155', liveSpin: 'M133',
+      comment: (s) => `(${s.replace(/[()]/g, '')})`, style: 'paren'
+    },
     mori: {
       tStart: 'G21 G40 G80 G99',
       tTool: '{T}',
@@ -167,6 +193,16 @@
     }
   };
 
+  // Starting profiles for the machine names found in the SolidCAM collection.
+  // These inherit controller templates and do not certify machine kinematics.
+  const MODEL_PROFILES = {
+    okuma_lb25: { base: 'okuma', name: 'Okuma LB25 — kontrolcü şablonu' },
+    mori_cl200: { base: 'mori', name: 'Mori Seiki CL200 — kontrolcü şablonu' },
+    mori_nl2000: { base: 'mori', name: 'Mori Seiki NL2000 — kontrolcü şablonu' },
+    fanuc_0t: { base: 'fanuc', name: 'Fanuc 0T — kontrolcü şablonu' },
+    siemens_ctx: { base: 'siemens', name: 'Siemens 840D / CTX — kontrolcü şablonu' }
+  };
+
   // Template keys that are simple strings (not functions)
   const TEMPLATE_KEYS = [
     'tStart', 'tTool', 'tCss', 'tRpm', 'tCoolOn', 'tCoolOff',
@@ -208,7 +244,8 @@
     const baseId = profile && profile.base && DEFAULT_TEMPLATES[profile.base] ? profile.base : 'mori';
     const base = DEFAULT_TEMPLATES[baseId];
     // ctrl.id is the controller family (mori/fanuc/siemens/...) used by compileProgram
-    const ctrl = { ...base, id: baseId, name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId };
+    const ctrl = { ...base, id: baseId, name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId,
+      openOnly: !!(profile && profile.openOnly) || ['okuma', 'haas'].includes(baseId) };
 
     // Apply template overrides; an explicitly empty template means "do not emit that line"
     TEMPLATE_KEYS.forEach(key => {
@@ -239,11 +276,18 @@
       name: p.name,
       builtIn: false
     }));
-    return [...builtIn, ...custom];
+    const models = Object.entries(MODEL_PROFILES).map(([id, p]) => ({
+      id, name: p.name, builtIn: true
+    }));
+    return [...builtIn, ...models, ...custom];
   }
 
   // Get controller by id (built-in or custom)
   function getController(id) {
+    if (MODEL_PROFILES[id]) {
+      const p = MODEL_PROFILES[id];
+      return buildController({ ...p, openOnly: p.base === 'okuma', home: '', tOptStop: '' });
+    }
     // Check built-in first
     if (DEFAULT_TEMPLATES[id]) {
       return buildController({ ...DEFAULT_TEMPLATES[id], name: CONTROLLER_META[id]?.name || id, base: id });
@@ -305,6 +349,96 @@
     return Math.max(1, sec);
   }
 
+  // OSP uses non-modal threading moves and separate live-tool cycles.
+  // Keep the original toolpath geometry and replace only its post syntax.
+  function siemensThreadLines(input) {
+    return input.map(line => /^G32\b/.test(line) ? line.replace(/^G32\b/, 'G33').replace(/\bF(-?[\d.]+)/, 'K$1') : line);
+  }
+
+  function okumaThreadLines(input) {
+    let x = null;
+    return input.map(line => {
+      const xm = /\bX(-?[\d.]+)/.exec(line);
+      if (xm) x = xm[1];
+      if (!/^G32\b/.test(line)) return line;
+      if (x === null) return line;
+      let out = line.replace(/^G32\b/, 'G34');
+      if (!xm) out = out.replace(/^G34\b/, 'G34 X' + x);
+      return out.replace(/\s+Q(\d+(?:\.\d+)?)/g, (_, q) => ' C' + (Number(q) / 1000));
+    });
+  }
+
+  function okumaDrillTapLines(res, p, isTap) {
+    if (res.error || !res.moves || res.moves.length < 2) return res.lines || [];
+    const M = PC.Math, f = M.fmtCNC, rad = p.dir === 'rad';
+    const start = res.moves[0], end = res.moves[1];
+    const n = Math.max(1, Math.floor(M.parseNum(p.n, 1)));
+    const pcd = M.parseNum(p.pcd, 0);
+    const center = !rad && Math.abs(pcd) < 1e-9;
+    const live = rad || !center;
+    const a0 = M.parseNum(p.a0, 0);
+    const cs = M.parseNum(p.cs, 0), rc = M.parseNum(p.rc, 0);
+    const spec = PC.Threads.getThreadSpec(p.std || 'M', p.name || 'M8');
+    const pitch = M.parseNum(p.pitch, 0) || spec.P;
+    const lines = [isTap ? 'G95' : 'G94'];
+    const cutR = rad ? (M.parseNum(p.partD, 0) / 2 + rc) : null;
+    const cutZ = !rad ? M.parseNum(p.z0, 0) + rc : null;
+    const peck = Math.max(0, M.parseNum(p.qq, 0));
+    if (!rad && !isTap && peck > 0 && Math.ceil(Math.abs(cutZ - end.z) / peck) > 10000) {
+      res.checks.push([false, 'Gagalama adımı çok küçük. Paso sayısını azaltın.']);
+      return [];
+    }
+    for (let i = 0; i < (center ? 1 : n); i++) {
+      const angle = ((a0 + 360 * i / n) % 360 + 360) % 360;
+      const c = live ? ' C' + f(angle) : '';
+      const x = rad ? 2 * start.r : pcd;
+      const z = rad ? start.z : start.z;
+      lines.push('G00 X' + f(x) + ' Z' + f(z) + c);
+      if (isTap && !live) {
+        lines.push((p.hand === 'L' ? 'G78' : 'G77') + ' X' + f(x) + ' Z' + f(end.z) + ' F' + f(pitch));
+      } else if (live) {
+        const code = isTap ? 'G184' : peck > 0 ? 'G183' : 'G181';
+        const targetX = rad ? 2 * end.r : pcd;
+        const targetZ = rad ? start.z : end.z;
+        const approach = rad ? ' I' + f(cs - rc) : ' K' + f(cs - rc);
+        lines.push(code + ' X' + f(targetX) + ' Z' + f(targetZ) + c + approach +
+          (isTap ? ' F' + f(pitch) : ' F' + f(end.f) + (peck > 0 ? ' D' + f(peck) : '')));
+        lines.push('G180');
+      } else {
+        const target = end.z;
+        let zCut = peck > 0 ? Math.max(target, cutZ - peck) : target;
+        while (true) {
+          lines.push('G00 Z' + f(cutZ));
+          lines.push('G01 Z' + f(zCut) + ' F' + f(end.f));
+          lines.push('G00 Z' + f(start.z));
+          if (zCut <= target + 1e-9) break;
+          const next = Math.max(target, zCut - peck);
+          if (!(next < zCut)) break;
+          zCut = next;
+        }
+      }
+      lines.push('G00 X' + f(2 * start.r) + ' Z' + f(start.z));
+    }
+    lines.push('G95');
+    return lines;
+  }
+
+  function okumaPolarLines(input, ctrl) {
+    let polar = false, angle = '0';
+    return input.map(line => {
+      if (!polar) {
+        const c = /\bC(-?[\d.]+)/.exec(line);
+        if (c) angle = c[1];
+      }
+      if (line.trim() === ctrl.polarOn) {
+        polar = true;
+        return line === 'G137 C0' ? 'G137 C' + angle : line;
+      }
+      if (line.trim() === ctrl.polarOff) { polar = false; return line; }
+      return polar ? line.replace(/\bC(-?[\d.]+)/g, 'Y$1') : line;
+    });
+  }
+
   function compileProgram(project) {
     const M = PC.Math;
     const meta = project.meta || {};
@@ -318,6 +452,10 @@
     const lines = [];
     const opResults = [];
     const simOps = [];
+    // Controller-specific output is selected by the resolved family, including model profiles.
+    if (ctrl.openOnly && ctrl.id !== 'okuma') {
+      lines.push(ctrl.comment('DENEYSEL PROFIL - MAKINEDE DOGRULANMADI'));
+    }
     let nextBlockNum = 100;
     let totalSec = 0;
 
@@ -326,9 +464,11 @@
       lines.push(`%_N_${sanitizeName(meta.partName)}_MPF`);
       lines.push(`;$PATH=/_N_MPF_DIR`);
     } else {
-      lines.push('%');
+      if (ctrl.id !== 'okuma') lines.push('%');
       const progNum = String(meta.programNumber || '0001').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
-      lines.push(`O${progNum} (${sanitizeName(meta.partName)})`);
+      if (ctrl.id === 'okuma') {
+        lines.push(`O${progNum}`, ctrl.comment('OKUMA OSP - MAKINE AYARLARINI DOGRULAYIN'));
+      } else lines.push(`O${progNum} (${sanitizeName(meta.partName)})`);
     }
 
     // Stock & material comments
@@ -437,7 +577,7 @@
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
         fillTpl(ctrl.tRpm, { RPM: Math.round(M.parseNum(p.rpm, 900)) }).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-        res.lines.forEach(l => lines.push(l));
+        (ctrl.id === 'okuma' ? okumaThreadLines(res.lines) : ctrl.id === 'siemens' ? siemensThreadLines(res.lines) : res.lines).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
         fillTpl(ctrl.home, {}).forEach(l => lines.push(l));
         fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
@@ -462,15 +602,20 @@
         summary = res.summary;
       } else if (op.type === 'drill' || op.type === 'tap') {
         const isTap = op.type === 'tap';
-        const needsC = p.dir !== 'face' || Math.abs(M.parseNum(p.pcd, 0)) > 1e-6;
+        const needsC = (p.dir || 'face') !== 'face' || Math.abs(M.parseNum(p.pcd, 0)) > 1e-6;
         res = PC.LiveTools.calcDrillTap({
           ...p,
           rigidM: p.rigidM !== undefined ? p.rigidM : ctrl.rigidM
         }, isTap);
+        if (ctrl.id === 'okuma' && !res.error) res.lines = okumaDrillTapLines(res, p, isTap);
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
         if (needsC) fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-        if (res.lines.length) {
+        if (ctrl.id === 'okuma' && res.lines.length) {
+          fillTpl(needsC ? ctrl.tLiveSpeed : ctrl.tRpm, { RPM: res.rpm }).forEach(l => lines.push(l));
+          res.lines.forEach(l => lines.push(l));
+          fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
+        } else if (res.lines.length) {
           // devir: canlı takımda profil şablonu, merkezde ana fener mili (G97 ile G96 iptal)
           res.lines.forEach(l => {
             const m = /^(?:G97 )?S(\d+)/.exec(l);
@@ -489,6 +634,7 @@
         fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
         opMoves = res.moves || [];
         checks = (res.checks || []).slice();
+        if (ctrl.id === 'okuma' && needsC && (!ctrl.liveOn || !ctrl.liveOff)) checks.push([false, 'Okuma canlı takım / C ekseni açma ve kapama kodlarını özel post profilinde tanımlayın.']);
         summary = res.summary || res.error || '';
         if (!res.lines.length && res.error) checks.push([false, res.error]);
       } else if (op.type === 'polygon' || op.type === 'flats') {
@@ -496,6 +642,7 @@
         res = isPoly
           ? PC.LiveTools.calcPolygon({ ...p, mach: ctrl.id, on: ctrl.polarOn, pl: ctrl.polarPlane, off: ctrl.polarOff })
           : PC.LiveTools.calcFlats({ ...p, fm: ctrl.id, on: ctrl.polarOn, pl: ctrl.polarPlane, off: ctrl.polarOff });
+        if (ctrl.id === 'okuma' && !res.error) res.lines = okumaPolarLines(res.lines, ctrl);
         fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
         fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         fillTpl(ctrl.tLiveSpeed, { RPM: Math.round(M.parseNum(p.rpm, 2500)) }).forEach(l => lines.push(l));
@@ -513,6 +660,7 @@
         fillTpl(ctrl.tOptStop, {}).forEach(l => lines.push(l));
         opMoves = res.moves || [];
         checks = (res.checks || []).slice();
+        if (ctrl.id === 'okuma' && (!ctrl.liveOn || !ctrl.liveOff)) checks.push([false, 'Okuma canlı takım / C ekseni açma ve kapama kodlarını özel post profilinde tanımlayın.']);
         summary = res.summary || res.error || '';
         if (!res.lines.length && res.error) checks.push([false, res.error]);
       } else if (op.type === 'relief') {
@@ -536,7 +684,13 @@
         if (!r.error) {
           fillTpl(ctrl.tTool, { T: tool.slot }).forEach(l => lines.push(l));
           if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
-          r.lines.forEach(l => lines.push(l));
+          if (ctrl.id === 'okuma') {
+            const ti = PC.ThreadCycles.threadInfo(p.std, p.name);
+            const spin = r.lines.find(l => /^G97 S/.test(l));
+            if (spin) lines.push(spin);
+            lines.push('G95', 'G00 X0. Z' + M.fmtCNC(M.parseNum(p.z0, 0) + M.parseNum(p.cs, 5)));
+            lines.push((p.hand === 'L' ? 'G78' : 'G77') + ' X0. Z' + M.fmtCNC(M.parseNum(p.z0, 0) - M.parseNum(p.dep, 15)) + ' F' + M.fmtCNC(ti.P));
+          } else r.lines.forEach(l => lines.push(l));
           if (p.fmode === 'G98') lines.push('G99'); // sonraki operasyonlar mm/dev çalışır
           if (coolant !== 'NONE') fillTpl(ctrl.tCoolOff, { COOLANT: coolant }).forEach(l => lines.push(l));
           fillTpl(ctrl.home, {}).forEach(l => lines.push(l));
@@ -588,20 +742,26 @@
       });
     }
 
+    if (ctrl.id === 'okuma' && M.parseNum(meta.barCount, 1) > 1 && opResults.length) {
+      opResults[opResults.length - 1].checks.push([false, 'Okuma çubuk tekrar programı için makineye özel alt program ve çubuk sürme tanımı gerekiyor.']);
+    }
     const bodyEnd = lines.length;
 
     // Footer
     fillTpl(ctrl.footer, {}).forEach(l => lines.push(l));
     fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
     fillTpl(ctrl.tEnd, {}).forEach(l => lines.push(l));
-    if (ctrl.id !== 'siemens') lines.push('%');
+    if (!['siemens', 'okuma'].includes(ctrl.id)) lines.push('%');
 
     // Çubuktan çoklu parça: gövde alt programa taşınır, ana program M98 ile tekrarlar
     const bar = wrapBar(lines, { meta, ctrl, project, opResults, simOps, bodyEnd });
 
     // Kısa G-kod (Siemens hariç): satır sayısı değiştiği için operasyon aralıkları da taşınır
+    if (ctrl.id === 'okuma') {
+      for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(/\bG98\b/g, 'G94').replace(/\bG99\b/g, 'G95');
+    }
     let out = lines;
-    if (meta.compact !== false && ctrl.id !== 'siemens') {
+    if (meta.compact !== false && !['siemens', 'okuma'].includes(ctrl.id)) {
       const c = PC.Compact.compact(lines);
       out = c.lines;
       [...opResults, ...simOps].forEach((o) => {
@@ -627,7 +787,7 @@
     const M = PC.Math;
     const count = Math.min(999, Math.floor(M.parseNum(meta.barCount, 1)));
     const ops = simOps.filter((o) => o.lineStart !== undefined);
-    if (!(count > 1) || ctrl.id === 'siemens' || !ops.length) return null;
+    if (!(count > 1) || ctrl.id === 'siemens' || ctrl.id === 'okuma' || !ops.length) return null;
     const start = Math.min(...opResults.map((o) => o.lineStart));
     const sub = Math.min(9999, Math.max(1, Math.floor(M.parseNum(meta.barSub, 8000))));
     const lform = (meta.barFmt || (ctrl.id === 'mitsubishi' ? 'l' : 'p')) === 'l';
@@ -696,3 +856,4 @@
     module.exports = PC.Post;
   }
 })(typeof window !== 'undefined' ? window : globalThis);
+
