@@ -20,7 +20,7 @@ p.meta.barCount = 1;
 p.operations = p.operations.filter(o => o.type !== 'polygon');
 const result = PC.Post.compileProgram(p);
 assert(/\bG95\b/.test(result.code));
-assert(/\bG34 X/.test(result.code));
+assert(/\bG33 X/.test(result.code));
 assert(!/^\s*G(?:70|71|75|76|92)\b/m.test(result.code));
 for (const [type, extra] of [
   ['drill', { D: 12, fz: 0.1, ta: 118, qq: 2 }],
@@ -144,3 +144,23 @@ const tapCode = PC.Post.compileProgram(ctxTap).code;
 assert(/G94 M04/.test(tapCode) && /\bG01 Z/.test(tapCode) && /\bM03\b/.test(tapCode));
 assert(!/\bG84\b/.test(tapCode));
 
+
+// Haas, Okuma dişi ve 2 eksen profilleri
+const run = (id, type, extra) => {
+  const q = PC.State.createDefaultPreset();
+  q.meta.controller = id;
+  const o = PC.State.createOperationTemplate(type, q);
+  Object.assign(o.params, extra || {});
+  q.operations = [o];
+  return PC.Post.compileProgram(q);
+};
+const face = { dir: 'face', n: 4, pcd: 33, z0: 0, cs: 5, rc: 2 };
+const hd = run('haas_st30', 'drill', { ...face, qq: 4 }).code;
+assert(/P\d+ M133/.test(hd) && /G83 .*R5\./.test(hd) && /Q4\./.test(hd), hd);
+const ht = run('haas_st30', 'tap', { ...face, std: 'M', name: 'M6' }).code;
+assert(/G95 .*R5\..*F1\./.test(ht) && !/M29|G84/.test(ht), ht);
+assert(/H3\.68/.test(run('okuma_lb25', 'thread').code), 'LB25 H çap');
+for (const [id, t] of [['haas', 'polygon'], ['haas_sl20', 'polygon'], ['fanuc_2x', 'polygon']])
+  assert(run(id, t).opResults[0].checks.some(c => !c[0]), id);
+assert(!run('haas_sl20', 'face').opResults[0].checks.some(c => !c[0]));
+console.log('Haas / LB25 / 2 eksen testleri geçti.');

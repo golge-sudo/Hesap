@@ -603,7 +603,7 @@
       const mode = ({ 1: 'M32', 2: 'M34', 3: 'M33' })[cycleMode] || 'M32';
       const lines = [
         `G00 X${M.fmtCNC(startD)} Z${M.fmtCNC(zStart)}`,
-        `G71 X${M.fmtCNC(targetD)} Z${M.fmtCNC(zEnd)} H${M.fmtCNC(H)} D${M.fmtCNC(firstCut)} F${M.fmtCNC(pitch)} ${mode} M75 M22`,
+        `G71 X${M.fmtCNC(targetD)} Z${M.fmtCNC(zEnd)} H${M.fmtCNC(2 * H)} D${M.fmtCNC(2 * firstCut)} F${M.fmtCNC(pitch)} ${mode} M75 M22`,
         `G00 X${M.fmtCNC(startD)} Z${M.fmtCNC(zStart)}`
       ];
       const moves = [{ type: 'rapid', z: zStart, r: startR }];

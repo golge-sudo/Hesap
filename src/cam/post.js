@@ -60,9 +60,9 @@
       tCss: '{MAXSPINDLE} S{MAXRPM}\nG96 S{VC} M03',
       tRpm: 'G97 S{RPM} M03',
       tCoolOn: '{COOLANT}', tCoolOff: 'M09', tOptStop: '',
-      tLiveSpeed: 'S{RPM} M133', tSpinStop: 'M05', tEnd: 'M30', home: '',
+      tLiveSpeed: 'P{RPM} M133', tSpinStop: 'M05', tEnd: 'M30', home: '',
       header: '', footer: '', maxSpindleCode: 'G50',
-      rigidM: 'M29', polarOn: 'G112', polarPlane: '', polarOff: 'G113',
+      rigidM: '', polarOn: 'G112', polarPlane: '', polarOff: 'G113',
       liveOn: 'M154', liveOff: 'M135\nM155', liveSpin: 'M133',
       comment: (s) => `(${s.replace(/[()]/g, '')})`, style: 'paren'
     },
@@ -237,6 +237,15 @@
     }
   };
 
+  // SolidCAM gTurn 2 eksen postları: kontrolcü ailesi şablonu, döner takım yok
+  for (const [id, base, name] of [
+    ['haas_sl20', 'haas', 'Haas SL20'], ['haas_hl2', 'haas', 'Haas HL2'], ['haas_tl2', 'haas', 'Haas TL2'],
+    ['haas_gt20', 'haas', 'Haas GT20'], ['okuma_2x', 'okuma', 'Okuma 2 eksen'], ['fanuc_2x', 'fanuc', 'Fanuc 2 eksen'],
+    ['hurco_2x', 'fanuc', 'Hurco torna'], ['yang_2x', 'fanuc', 'Yang (Fanuc)'], ['viper_2x', 'fanuc', 'Viper torna'],
+    ['nakamura_2x', 'fanuc', 'Nakamura 2 eksen'], ['ezpath_2x', 'fanuc', 'EZPath (Fanuc)'],
+    ['centroid_2x', 'fanuc', 'Centroid torna'], ['cincinnati_250t', 'fanuc', 'Cincinnati Avenger 250T']
+  ]) MODEL_PROFILES[id] = { base, turnOnly: true, name: name + ' — 2 eksen, aile şablonu' };
+
   // Template keys that are simple strings (not functions)
   const TEMPLATE_KEYS = [
     'tStart', 'tTool', 'tCss', 'tRpm', 'tCoolOn', 'tCoolOff',
@@ -279,6 +288,7 @@
     const base = DEFAULT_TEMPLATES[baseId];
     // ctrl.id is the controller family (mori/fanuc/siemens/...) used by compileProgram
     const ctrl = { ...base, id: baseId, model: profile && profile.model, toolPrep: (profile && profile.toolPrep) || '', name: (profile && profile.name) || CONTROLLER_META[baseId]?.name || baseId,
+      turnOnly: !!(profile && profile.turnOnly),
       openOnly: !!(profile && profile.openOnly) || ['okuma', 'haas'].includes(baseId) };
 
     // Apply template overrides; an explicitly empty template means "do not emit that line"
@@ -433,8 +443,8 @@
       if (xm) x = xm[1];
       if (!/^G32\b/.test(line)) return line;
       if (x === null) return line;
-      let out = line.replace(/^G32\b/, 'G34');
-      if (!xm) out = out.replace(/^G34\b/, 'G34 X' + x);
+      let out = line.replace(/^G32\b/, 'G33');
+      if (!xm) out = out.replace(/^G33\b/, 'G33 X' + x);
       return out.replace(/\s+Q(\d+(?:\.\d+)?)/g, (_, q) => ' C' + (Number(q) / 1000));
     });
   }
@@ -492,6 +502,30 @@
     }
     lines.push('G95');
     return lines;
+  }
+
+  // Haas: R mutlak düzlem, Q mm, döner takım kılavuzu G95/G186, devir P
+  function haasDrillTapLines(res, p, isTap, live) {
+    const f = PC.Math.fmtCNC;
+    const zStart = res.moves[0].z;
+    const out = [];
+    for (let line of res.lines) {
+      if (/^(G97 )?S\d+( M29)?( M[01]3)?$/.test(line.trim())) {
+        const rpm = /S(\d+)/.exec(line)[1];
+        line = live ? (isTap ? 'S' + rpm : 'P' + rpm + ' M133')
+          : 'G97 S' + rpm + (isTap && p.hand === 'L' ? ' M04' : ' M03');
+      }
+      if (/^G8[34]\b/.test(line)) {
+        line = line.replace(/\bR-?[\d.]+/, 'R' + f(zStart))
+          .replace(/\bQ(\d+)/, (_, q) => 'Q' + f(Number(q) / 1000));
+        if (isTap) {
+          line = line.replace(/^G84/, live ? (p.hand === 'L' ? 'G186' : 'G95') : (p.hand === 'L' ? 'G184' : 'G84'))
+            .replace(/\bF[\d.]+/, 'F' + f(res.pitchOut));
+        }
+      }
+      out.push(isTap ? line.replace(/^G98\b/, 'G99') : line);
+    }
+    return out;
   }
 
   function okumaPolarLines(input, ctrl) {
@@ -754,6 +788,15 @@
           rigidM: p.rigidM !== undefined ? p.rigidM : ctrl.rigidM
         }, isTap);
         if (ctrl.id === 'okuma' && !res.error) res.lines = okumaDrillTapLines(res, p, isTap);
+        if (ctrl.id === 'haas' && !res.error && res.lines.length) {
+          if (p.dir === 'rad') {
+            res.lines = [];
+            res.error = 'Haas radyal delik/kılavuz postu doğrulanmadı, NC üretilmedi.';
+          } else {
+            res.pitchOut = M.parseNum(p.pitch, 0) || PC.Threads.getThreadSpec(p.std || 'M', p.name || 'M8').P;
+            res.lines = haasDrillTapLines(res, p, isTap, needsC);
+          }
+        }
         emitTool(tool.slot);
         if (needsC) fillTpl(ctrl.liveOn, {}).forEach(l => lines.push(l));
         if (coolant !== 'NONE') fillTpl(ctrl.tCoolOn, { COOLANT: coolant }).forEach(l => lines.push(l));
@@ -762,6 +805,9 @@
           fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
         } else if (ctrl.id === 'okuma' && res.lines.length) {
           fillTpl(needsC ? ctrl.tLiveSpeed : ctrl.tRpm, { RPM: res.rpm }).forEach(l => lines.push(l));
+          res.lines.forEach(l => lines.push(l));
+          fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
+        } else if (ctrl.id === 'haas' && res.lines.length) {
           res.lines.forEach(l => lines.push(l));
           fillTpl(ctrl.tSpinStop, {}).forEach(l => lines.push(l));
         } else if (res.lines.length) {
@@ -873,6 +919,13 @@
         summary = res.summary;
       }
 
+      // Doğrulanmamış döner takım çıktısı NC vermez
+      const liveOp = ['polygon', 'flats'].includes(op.type) || (['drill', 'tap'].includes(op.type) &&
+        ((p.dir || 'face') !== 'face' || Math.abs(M.parseNum(p.pcd, 0)) > 1e-6));
+      if (ctrl.turnOnly && liveOp) checks.push([false, 'Bu profil 2 eksen torna: döner takım işlemi yok.']);
+      if (ctrl.id === 'haas' && ['polygon', 'flats'].includes(op.type)) {
+        checks.push([false, 'Haas G112 X-Y biçimi henüz uyarlanmadı, NC üretilmedi.']);
+      }
       if (ctrl.model === 'nl2000' && p.spindle === 'sub' && op.type !== 'machine') {
         const live = ['polygon', 'flats'].includes(op.type) ||
           (['drill', 'tap'].includes(op.type) &&
